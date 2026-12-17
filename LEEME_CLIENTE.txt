@@ -1,0 +1,64 @@
+====================================================================
+  JOYERIA CENTRAL — GUIA RAPIDA DE INSTALACION Y USO EN PC WINDOWS
+====================================================================
+
+1. REQUISITOS PREVIOS (solo se instalan una vez en el computador)
+--------------------------------------------------------------------
+Antes de iniciar, asegurese de tener instalados estos dos programas
+gratuitos en Windows:
+
+  a) Python 3.12: https://www.python.org/downloads/
+     (MUY IMPORTANTE: durante la instalacion marque la casilla
+      "Add python.exe to PATH" en la parte inferior de la ventana).
+
+  b) Node.js 22 LTS: https://nodejs.org/
+     (Seleccione la version marcada como "LTS").
+
+
+2. INSTALACION DEL PROGRAMA (solo la primera vez)
+--------------------------------------------------------------------
+1. Descomprima esta carpeta en una ubicacion permanente del PC
+   (por ejemplo: C:\JoyeriaCentral\).
+2. Haga doble clic en el archivo:
+      instalar-en-pc.bat
+3. Cuando le pida una contrasena para el usuario "admin", escriba
+   una contrasena segura (o presione Enter para usar "Joyeria2026!").
+4. Espere a que aparezca el mensaje "INSTALACION COMPLETADA CON EXITO".
+
+
+3. COMO ABRIR EL PROGRAMA TODOS LOS DIAS
+--------------------------------------------------------------------
+1. Haga doble clic en el archivo:
+      iniciar-joyeria.bat
+   (Consejo: haga clic derecho -> Enviar a -> Escritorio para crear
+    un acceso directo comodo).
+2. Se abriran dos ventanas negras de servicio (Backend y Frontend) y
+   automaticamente se abrira su navegador en:
+      http://127.0.0.1:5173/
+3. Mientras use el programa, mantenga abiertas las dos ventanas de
+   servicio. Al terminar su jornada, puede cerrarlas.
+
+
+4. CONECTAR USUARIO Y SINCRONIZACION LOCAL
+--------------------------------------------------------------------
+Para habilitar informes en Excel (.xlsx), importacion masiva,
+administracion de usuarios y respaldos centrales:
+
+1. Dentro de Joyeria Central, abra el menu "Sincronizacion".
+2. Ingrese:
+   - URL del Servidor API: http://127.0.0.1:8000
+   - Usuario: admin
+   - Contrasena: la que eligio en el paso 2 (o Joyeria2026!).
+3. Pulse "Iniciar sesion y sincronizar".
+
+
+5. RECOMENDACION DE RESPALDO (MUY IMPORTANTE)
+--------------------------------------------------------------------
+Mientras el programa funcione unicamente en este PC:
+- Guarde una copia segura del archivo "backend\.env" en un lugar
+  protegido (contiene la llave de cifrado de los respaldos).
+- Haga copias periodicas de la carpeta "backend\external_backups"
+  (o sincronice esa carpeta con Google Drive / OneDrive / disco USB).
+- No borre los datos del navegador mientras existan operaciones en
+  estado "Pendiente".
+====================================================================

@@ -12,9 +12,10 @@ Sistema profesional de inventario individualizado para joyería (~3.000 prendas,
 
 ---
 
-## Inicio rápido en Windows (un solo clic)
+## Inicio rápido en Windows (instalación y uso en un clic)
 
-Haz doble clic sobre [`iniciar-joyeria.bat`](iniciar-joyeria.bat) en la raíz del proyecto para levantar automáticamente el Backend (`http://127.0.0.1:8000`), el Frontend PWA (`http://127.0.0.1:5173/`) y abrir tu navegador.
+- **Primera vez en un PC nuevo:** haz doble clic en [`instalar-en-pc.bat`](instalar-en-pc.bat) (ver guía sencilla en [`LEEME_CLIENTE.txt`](LEEME_CLIENTE.txt)).
+- **Uso diario:** haz doble clic sobre [`iniciar-joyeria.bat`](iniciar-joyeria.bat) en la raíz del proyecto para levantar automáticamente el Backend (`http://127.0.0.1:8000`), el Frontend PWA (`http://127.0.0.1:5173/`) y abrir tu navegador.
 
 ## Cómo ejecutar el Backend (FastAPI + PostgreSQL + Alembic)
 
