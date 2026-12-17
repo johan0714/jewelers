@@ -1,21 +1,110 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ivory: #faf9f7;
-  --color-ink: #1e242b;
-  --color-muted: #5b6470;
-  --color-gold: #9a7b3e;
-  --color-gold-dark: #7d622e;
-  --color-gold-soft: #f6f1e6;
-  --color-line: #e7e5e0;
+  /* Paleta oficial — Joyería Central */
+  --color-ivory: #F8F6F1;
+  --color-ivory-deep: #F1EDE4;
+  --color-warm-white: #FFFFFF;
+  --color-charcoal: #252522;
+  --color-charcoal-soft: #3B3A35;
+  --color-gold: #B49A62;
+  --color-gold-soft: #D5C39A;
+  --color-gold-wash: #F5F0E3;
+  --color-stone: #8C8981;
+  --color-hairline: #E5E0D5;
+  --color-sage: #477A65;
+  --color-sage-wash: #EDF4F0;
+  --color-crimson: #B85C55;
+  --color-crimson-wash: #FBF1F0;
+  --color-ochre: #9A7D3E;
+  --color-ochre-wash: #F8F2E4;
+  --color-slate-ink: #4A5F72;
+  --color-slate-wash: #EEF2F5;
+
+  /* Tipografía */
+  --font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Sombras sutiles de precisión */
+  --shadow-surface: 0 1px 2px rgba(37, 37, 34, 0.04), 0 4px 16px -4px rgba(37, 37, 34, 0.04);
+  --shadow-elevated: 0 12px 32px -8px rgba(37, 37, 34, 0.12), 0 2px 6px rgba(37, 37, 34, 0.05);
 }
 
 @layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-charcoal);
+    background-color: var(--color-ivory);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   body {
     background-color: var(--color-ivory);
-    color: var(--color-ink);
-    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--color-charcoal);
   }
+
+  ::selection {
+    background-color: rgba(180, 154, 98, 0.22);
+    color: #252522;
+  }
+
+  input:focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: var(--color-gold);
+    box-shadow: 0 0 0 3px rgba(180, 154, 98, 0.16);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.jc-surface {
+  background-color: var(--color-warm-white);
+  border: 1px solid var(--color-hairline);
+  box-shadow: var(--shadow-surface);
+}
+
+.jc-input {
+  width: 100%;
+  background-color: #FFFFFF;
+  border: 1px solid #DCD6C9;
+  border-radius: 0.5rem;
+  padding: 0.575rem 0.8rem;
+  font-size: 0.875rem;
+  color: #252522;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.jc-input::placeholder {
+  color: #A5A197;
+}
+
+.jc-input:hover:not(:disabled) {
+  border-color: #C7BFA9;
+}
+
+@keyframes jc-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-jc-in {
+  animation: jc-fade-in 180ms ease-out both;
 }
 
 @media print {
@@ -23,6 +112,6 @@
     display: none !important;
   }
   body {
-    background: #ffffff !important;
+    background: #FFFFFF !important;
   }
 }

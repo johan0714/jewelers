@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
-import { Printer, QrCode } from 'lucide-react';
+import { Printer, QrCode, Search, Tag } from 'lucide-react';
 import { useAppContext } from '../../app/AppContext';
+import { Button, EmptyState, FieldLabel, Surface } from '../../components/ui/Primitives';
 import { searchInventory } from '../../database/repositories/inventoryRepository';
 import type { JewelryItemSummary } from '../../types/domain';
 import { formatGrams } from '../../utils/formatters';
@@ -66,63 +67,52 @@ export function LabelsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-[#1e242b]">Generador de Etiquetas (QR / Code128)</h2>
-          <p className="text-sm text-[#5b6470]">
-            Generación 100% offline adaptable al tamaño físico de tu impresora de etiquetas.
-          </p>
-        </div>
-        <button
+    <div className="space-y-5 animate-jc-in">
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-xs text-[#8C8981]">
+          Generación offline de etiquetas imprimibles adaptables al tamaño físico de tu impresora.
+        </p>
+        <Button
           type="button"
+          variant="primary"
+          size="md"
           disabled={selectedItems.length === 0}
           onClick={() => window.print()}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#9a7b3e] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7d622e] disabled:opacity-50"
         >
-          <Printer className="h-4 w-4" />
+          <Printer className="h-4 w-4 text-[#D5C39A]" />
           Imprimir ({selectedItems.length})
-        </button>
+        </Button>
       </div>
 
-      {/* Controls */}
-      <div className="no-print grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-[#e7e5e0] bg-white p-4 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-bold">
-            <QrCode className="h-4 w-4 text-[#9a7b3e]" />
-            <span>Formato y Tamaño</span>
+      <div className="no-print grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <Surface className="lg:col-span-4 p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <QrCode className="h-4 w-4 text-[#B49A62]" />
+            <h3 className="font-display text-xl font-semibold text-[#252522]">Formato y Tamaño</h3>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#5b6470] mb-1">Tipo de código</label>
+            <FieldLabel>Tipo de código</FieldLabel>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setFormat('QR')}
-                className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
-                  format === 'QR'
-                    ? 'border-[#9a7b3e] bg-[#f6f1e6] text-[#7d622e]'
-                    : 'border-[#d6d3cc] bg-white'
-                }`}
-              >
-                Código QR
-              </button>
-              <button
-                type="button"
-                onClick={() => setFormat('CODE128')}
-                className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
-                  format === 'CODE128'
-                    ? 'border-[#9a7b3e] bg-[#f6f1e6] text-[#7d622e]'
-                    : 'border-[#d6d3cc] bg-white'
-                }`}
-              >
-                Barras Code128
-              </button>
+              {(['QR', 'CODE128'] as BarcodeFormat[]).map((fmt) => (
+                <button
+                  key={fmt}
+                  type="button"
+                  onClick={() => setFormat(fmt)}
+                  className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    format === fmt
+                      ? 'border-[#252522] bg-[#252522] text-white'
+                      : 'border-[#E5E0D5] bg-white text-[#5E5B54] hover:border-[#B49A62]'
+                  }`}
+                >
+                  {fmt === 'QR' ? 'Código QR' : 'Code128'}
+                </button>
+              ))}
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#5b6470] mb-1">Plantilla rápida</label>
+            <FieldLabel>Plantilla rápida</FieldLabel>
             <select
               onChange={(e) => {
                 const preset = LABEL_PRESETS.find((p) => p.id === e.target.value);
@@ -131,7 +121,7 @@ export function LabelsPage() {
                   setHeightMm(preset.heightMm);
                 }
               }}
-              className="w-full rounded-lg border border-[#d6d3cc] px-2.5 py-2 text-xs"
+              className="jc-input !text-xs"
             >
               {LABEL_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -141,87 +131,93 @@ export function LabelsPage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#5b6470] mb-1">Ancho (mm)</label>
+              <FieldLabel>Ancho (mm)</FieldLabel>
               <input
                 type="number"
                 min={20}
                 max={120}
                 value={widthMm}
                 onChange={(e) => setWidthMm(Math.max(20, Number(e.target.value) || 40))}
-                className="w-full rounded-lg border border-[#d6d3cc] px-2.5 py-1.5 text-xs"
+                className="jc-input font-mono"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#5b6470] mb-1">Alto (mm)</label>
+              <FieldLabel>Alto (mm)</FieldLabel>
               <input
                 type="number"
                 min={10}
                 max={80}
                 value={heightMm}
                 onChange={(e) => setHeightMm(Math.max(10, Number(e.target.value) || 25))}
-                className="w-full rounded-lg border border-[#d6d3cc] px-2.5 py-1.5 text-xs"
+                className="jc-input font-mono"
               />
             </div>
           </div>
-        </div>
+        </Surface>
 
-        {/* Item Picker */}
-        <div className="lg:col-span-2 rounded-xl border border-[#e7e5e0] bg-white p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-bold">Seleccionar prendas ({selectedIds.size})</span>
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filtrar por código..."
-              className="rounded-lg border border-[#d6d3cc] px-3 py-1.5 text-xs w-52"
-            />
+        <Surface className="lg:col-span-8 p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-xl font-semibold text-[#252522]">
+              Seleccionar piezas ({selectedIds.size})
+            </h3>
+            <div className="relative w-full sm:w-60">
+              <Search className="h-3.5 w-3.5 text-[#8C8981] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filtrar por código..."
+                className="jc-input !pl-9 !py-1.5 !text-xs"
+              />
+            </div>
           </div>
 
-          <div className="max-h-52 overflow-y-auto divide-y divide-[#f1efea] border border-[#e7e5e0] rounded-lg">
+          <div className="max-h-60 overflow-y-auto divide-y divide-[#F4F1EA] border border-[#E5E0D5] rounded-xl">
             {items.length === 0 ? (
-              <p className="p-4 text-xs text-[#5b6470] text-center">
+              <p className="p-6 text-xs text-[#8C8981] text-center">
                 No hay prendas registradas todavía para etiquetar.
               </p>
             ) : (
               items.slice(0, 100).map((row) => (
                 <label
                   key={row.item.id}
-                  className="flex items-center justify-between gap-3 px-3 py-2 text-xs cursor-pointer hover:bg-[#faf9f7]"
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs cursor-pointer hover:bg-[#FAF8F4]"
                 >
-                  <span className="flex items-center gap-2.5">
+                  <span className="flex items-center gap-3">
                     <input
                       type="checkbox"
                       checked={selectedIds.has(row.item.id)}
                       onChange={() => toggleSelection(row.item.id)}
+                      className="accent-[#252522]"
                     />
-                    <strong className="font-mono">{row.item.code}</strong>
-                    <span className="text-[#5b6470]">
+                    <strong className="font-mono text-[#252522]">{row.item.code}</strong>
+                    <span className="text-[#8C8981]">
                       {categoryMap.get(row.item.category_id) ?? '—'}
                     </span>
                   </span>
-                  <span className="font-mono text-[#5b6470]">
+                  <span className="font-mono text-[#5E5B54] tabular-nums">
                     {formatGrams(row.item.gross_weight_g, 2)}
                   </span>
                 </label>
               ))
             )}
           </div>
-        </div>
+        </Surface>
       </div>
 
-      {/* Printable Preview Sheet */}
-      <div className="rounded-xl border border-[#e7e5e0] bg-white p-5">
-        <h3 className="no-print text-sm font-bold mb-4">
-          Vista previa imprimible ({widthMm} × {heightMm} mm · {format})
-        </h3>
-        {selectedItems.length === 0 ? (
-          <p className="text-xs text-[#5b6470]">
-            Selecciona una o más prendas arriba para generar sus etiquetas imprimibles.
+      {selectedItems.length === 0 ? (
+        <EmptyState
+          icon={Tag}
+          title="Vista previa de impresión"
+          description="Selecciona una o varias piezas arriba para generar sus etiquetas QR o Code128 en milímetros exactos."
+        />
+      ) : (
+        <Surface className="p-6">
+          <p className="no-print text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C8981] mb-4">
+            Hoja de impresión · {widthMm} × {heightMm} mm · {format}
           </p>
-        ) : (
           <div className="flex flex-wrap gap-3">
             {selectedItems.map((summary) => (
               <PrintableLabelCard
@@ -234,8 +230,8 @@ export function LabelsPage() {
               />
             ))}
           </div>
-        )}
-      </div>
+        </Surface>
+      )}
     </div>
   );
 }
@@ -274,7 +270,7 @@ function PrintableLabelCard({
           margin: 0,
         });
       } catch {
-        // Ignore invalid barcode characters
+        // Ignore non-ASCII characters
       }
     }
   }, [summary.item.code, format, heightMm]);
@@ -282,12 +278,14 @@ function PrintableLabelCard({
   return (
     <div
       style={{ width: `${widthMm}mm`, minHeight: `${heightMm}mm` }}
-      className="border border-dashed border-stone-400 bg-white p-1.5 flex items-center justify-between gap-2 overflow-hidden break-inside-avoid"
+      className="border border-dashed border-[#B49A62] bg-white p-1.5 flex items-center justify-between gap-2 overflow-hidden break-inside-avoid"
     >
       <div className="min-w-0 flex-1 leading-tight">
-        <p className="font-mono font-bold text-[10px] truncate">{summary.item.code}</p>
-        <p className="text-[9px] text-stone-700 truncate">{categoryName}</p>
-        <p className="text-[9px] font-mono text-stone-800">
+        <p className="font-mono font-bold text-[10px] text-[#252522] truncate">
+          {summary.item.code}
+        </p>
+        <p className="text-[9px] text-[#5E5B54] truncate">{categoryName}</p>
+        <p className="text-[9px] font-mono text-[#252522] tabular-nums">
           B: {summary.item.gross_weight_g.toFixed(2)}g
           {summary.totalNetMetalG > 0 ? ` · M: ${summary.totalNetMetalG.toFixed(2)}g` : ''}
         </p>

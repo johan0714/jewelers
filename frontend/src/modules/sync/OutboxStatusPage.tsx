@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { useAppContext } from '../../app/AppContext';
 import { SyncStatusBadge } from '../../components/StatusBadges';
+import { Button, ConfirmModal, FieldLabel, Surface } from '../../components/ui/Primitives';
+import { useToast } from '../../components/ui/ToastContext';
 import {
   getPhotoStorageStats,
   pruneSyncedFullPhotoBlobs,
@@ -42,6 +44,7 @@ export function OutboxStatusPage() {
     triggerSync,
     refreshState,
   } = useAppContext();
+  const { notify } = useToast();
 
   const [operations, setOperations] = useState<OutboxOperation[]>([]);
   const [conflicts, setConflicts] = useState<SyncConflictRecord[]>([]);
@@ -49,17 +52,20 @@ export function OutboxStatusPage() {
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Login form state
   const [apiBaseUrl, setApiBaseUrl] = useState(
-    authSession?.api_base_url ?? 'http://localhost:8000',
+    authSession?.api_base_url ?? 'http://127.0.0.1:8000',
   );
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
-  // Per-conflict field selections
-  const [fieldChoices, setFieldChoices] = useState<Record<string, Record<string, 'local' | 'server'>>>({});
+  const [fieldChoices, setFieldChoices] = useState<
+    Record<string, Record<string, 'local' | 'server'>>
+  >({});
+
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [deviceToRevoke, setDeviceToRevoke] = useState<DeviceInfo | null>(null);
 
   async function reloadLocal() {
     setLoading(true);
@@ -83,7 +89,7 @@ export function OutboxStatusPage() {
       const list = await apiListDevices(authSession);
       setDevices(list);
     } catch {
-      // Offline or unreachable server — keep UI responsive
+      // Offline or unreachable
     }
   }
 
@@ -111,6 +117,7 @@ export function OutboxStatusPage() {
       });
       await setAuthSession(session);
       setPassword('');
+      notify({ tone: 'success', title: 'Sesión conectada', description: 'Iniciando sincronización...' });
       await triggerSync();
       await reloadLocal();
     } catch (err) {
@@ -120,200 +127,197 @@ export function OutboxStatusPage() {
     }
   }
 
-  async function handleLogout() {
-    if (
-      operations.length > 0 &&
-      !window.confirm(
-        `Aún tienes ${operations.length} operaciones locales pendientes. Al cerrar sesión las operaciones pendientes se conservarán localmente y no se borrarán. ¿Continuar?`,
-      )
-    ) {
-      return;
-    }
-    await setAuthSession(null);
-  }
-
   async function handleResolveConflict(conflict: SyncConflictRecord) {
     const choices = fieldChoices[conflict.operation_id] ?? {};
     const resolvedChanges: Record<string, unknown> = {};
-
     for (const field of conflict.conflicting_fields) {
       const pick = choices[field] ?? 'server';
       resolvedChanges[field] =
         pick === 'local' ? conflict.client_values[field] : conflict.server_values[field];
     }
-
     await resolveConflictManually(conflict.operation_id, resolvedChanges);
     await refreshState();
     await triggerSync();
     await reloadLocal();
+    notify({ tone: 'success', title: 'Conflicto resuelto y enviado al servidor' });
   }
 
-  async function handleToggleDevice(device: DeviceInfo) {
-    if (!authSession) return;
-    if (device.auth_status === 'AUTHORIZED') {
-      if (!window.confirm(`¿Revocar el dispositivo "${device.device_name}"?`)) return;
-      await apiRevokeDevice(authSession, device.id);
-    } else {
-      await apiAuthorizeDevice(authSession, device.id);
-    }
+  async function confirmRevokeDevice() {
+    if (!authSession || !deviceToRevoke) return;
+    await apiRevokeDevice(authSession, deviceToRevoke.id);
+    notify({ tone: 'info', title: `Dispositivo "${deviceToRevoke.device_name}" revocado` });
+    setDeviceToRevoke(null);
     await reloadDevices();
   }
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-[#1e242b]">
-            Sincronización, Conflictos y Dispositivos
-          </h2>
-          <p className="text-sm text-[#5b6470]">
-            Cola Outbox idempotente, resolución explícita de conflictos y control de sesión offline.
-          </p>
-        </div>
+  async function handlePruneCache() {
+    const res = await pruneSyncedFullPhotoBlobs();
+    await reloadLocal();
+    notify({
+      tone: 'success',
+      title: 'Caché local optimizada',
+      description: `${res.prunedCount} foto(s) sincronizada(s) liberaron ${formatBytes(res.freedBytes)}. Las fotos pendientes permanecen intactas.`,
+    });
+  }
 
+  return (
+    <div className="space-y-5 animate-jc-in">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-xs text-[#8C8981]">
+          Cola Outbox idempotente, resolución manual de conflictos y administración de dispositivos.
+        </p>
         {authSession && !authSession.device_revoked && (
-          <button
+          <Button
             type="button"
-            disabled={syncing}
-            onClick={() => void triggerSync().then(reloadLocal)}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#9a7b3e] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7d622e] disabled:opacity-50"
+            variant="primary"
+            size="md"
+            loading={syncing}
+            onClick={() =>
+              void triggerSync().then((res) => {
+                void reloadLocal();
+                notify({
+                  tone: res.status === 'OK' ? 'success' : 'error',
+                  title: res.message,
+                });
+              })
+            }
           >
-            <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-            {syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
-          </button>
+            <RefreshCw className={`h-3.5 w-3.5 text-[#D5C39A] ${syncing ? 'animate-spin' : ''}`} />
+            Sincronizar ahora
+          </Button>
         )}
       </div>
 
-      {/* Revoked Device Alert */}
       {authSession?.device_revoked && (
-        <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
-          <ShieldAlert className="h-5 w-5 shrink-0 text-rose-700 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-xl border border-[#E8C5C2] bg-[#FBF1F0] p-4 text-xs text-[#B85C55]">
+          <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
           <div>
-            <p className="font-bold">Dispositivo revocado por un administrador</p>
-            <p className="text-xs text-rose-800 mt-0.5">
-              El servidor no aceptará nuevas operaciones desde este dispositivo. Tus{' '}
-              <strong>{operations.length} operaciones locales pendientes</strong> se mantienen intactas y protegidas localmente hasta que un administrador reautorice el dispositivo.
+            <p className="font-semibold text-sm">Dispositivo revocado por un administrador</p>
+            <p className="mt-0.5 leading-relaxed">
+              El servidor no aceptará nuevos envíos desde este dispositivo. Tus{' '}
+              <strong>{operations.length} operaciones locales pendientes</strong> se conservan intactas hasta reautorización.
             </p>
           </div>
         </div>
       )}
 
       {lastSyncMessage && (
-        <div className="rounded-xl border border-[#e7e5e0] bg-white px-4 py-3 text-xs text-[#1e242b]">
-          <strong>Último resultado de sincronización:</strong> {lastSyncMessage}
-          {lastSyncAt ? ` (${formatDateTime(lastSyncAt)})` : ''}
-        </div>
+        <Surface className="px-4 py-3 text-xs text-[#5E5B54] flex flex-wrap justify-between gap-2">
+          <span>
+            <strong className="text-[#252522]">Último estado:</strong> {lastSyncMessage}
+          </span>
+          {lastSyncAt && <span className="font-mono text-[11px] text-[#8C8981]">{formatDateTime(lastSyncAt)}</span>}
+        </Surface>
       )}
 
-      {/* Server Auth & Session Panel */}
-      <section className="rounded-xl border border-[#e7e5e0] bg-white p-5">
+      {/* Server Auth & Session */}
+      <Surface className="p-6">
         {!authSession ? (
           <form onSubmit={(e) => void handleLogin(e)} className="space-y-4">
             <div className="flex items-center gap-2">
-              <LogIn className="h-4 w-4 text-[#9a7b3e]" />
-              <h3 className="text-sm font-bold">Conectar con Servidor Central (FastAPI + PostgreSQL)</h3>
+              <LogIn className="h-4 w-4 text-[#B49A62]" />
+              <h3 className="font-display text-xl font-semibold text-[#252522]">
+                Conectar con Servidor Central
+              </h3>
             </div>
-            <p className="text-xs text-[#5b6470]">
-              El inicio de sesión inicial requiere conexión a internet. Una vez autenticado, el dispositivo mantiene una sesión offline protegida y sincroniza automáticamente al reconectar.
+            <p className="text-xs text-[#8C8981]">
+              El inicio de sesión inicial requiere conexión. Luego el dispositivo opera offline de forma protegida y sincroniza automáticamente al reconectar.
             </p>
             {authError && (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              <div className="rounded-lg border border-[#E8C5C2] bg-[#FBF1F0] px-3 py-2 text-xs text-[#B85C55]">
                 {authError}
               </div>
             )}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
               <div>
-                <label className="block text-xs font-semibold text-[#5b6470] mb-1">URL del Servidor API</label>
+                <FieldLabel required>URL del Servidor API</FieldLabel>
                 <input
                   type="url"
                   required
                   value={apiBaseUrl}
                   onChange={(e) => setApiBaseUrl(e.target.value)}
-                  className="w-full rounded-lg border border-[#d6d3cc] px-3 py-2 text-sm"
+                  className="jc-input font-mono text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#5b6470] mb-1">Usuario</label>
+                <FieldLabel required>Usuario</FieldLabel>
                 <input
                   type="text"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="admin"
-                  className="w-full rounded-lg border border-[#d6d3cc] px-3 py-2 text-sm"
+                  className="jc-input"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#5b6470] mb-1">Contraseña</label>
+                <FieldLabel required>Contraseña</FieldLabel>
                 <input
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-[#d6d3cc] px-3 py-2 text-sm"
+                  className="jc-input"
                 />
               </div>
             </div>
-            <button
-              type="submit"
-              disabled={authBusy}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#9a7b3e] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7d622e] disabled:opacity-50"
-            >
-              <LogIn className="h-4 w-4" />
-              {authBusy ? 'Autenticando...' : 'Iniciar sesión y sincronizar'}
-            </button>
+            <Button type="submit" variant="primary" size="md" loading={authBusy}>
+              <LogIn className="h-4 w-4 text-[#D5C39A]" />
+              Iniciar sesión y sincronizar
+            </Button>
           </form>
         ) : (
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-emerald-700" />
-                <h3 className="text-sm font-bold">
-                  Sesión activa: {authSession.user.full_name} ({authSession.user.role})
+                <ShieldCheck className="h-4 w-4 text-[#477A65]" />
+                <h3 className="font-display text-xl font-semibold text-[#252522]">
+                  {authSession.user.full_name} ({authSession.user.role})
                 </h3>
               </div>
-              <p className="text-xs text-[#5b6470]">
-                Servidor: <strong>{authSession.api_base_url}</strong> · Dispositivo:{' '}
-                <strong>{authSession.device.device_name}</strong> · Sesión offline válida hasta:{' '}
+              <p className="text-xs text-[#8C8981]">
+                Servidor: <strong className="font-mono text-[#252522]">{authSession.api_base_url}</strong> · Dispositivo:{' '}
+                <strong className="text-[#252522]">{authSession.device.device_name}</strong> · Sesión offline válida hasta:{' '}
                 {formatDateTime(authSession.offline_session_expires_at)}
               </p>
             </div>
-            <button
+            <Button
               type="button"
-              onClick={() => void handleLogout()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6d3cc] px-3.5 py-2 text-xs font-semibold text-[#1e242b] hover:bg-[#faf9f7]"
+              variant="secondary"
+              size="sm"
+              onClick={() => setLogoutModalOpen(true)}
             >
               <LogOut className="h-3.5 w-3.5" />
               Desvincular sesión
-            </button>
+            </Button>
           </div>
         )}
-      </section>
+      </Surface>
 
-      {/* Conflicts Resolution Panel */}
+      {/* Conflicts Panel */}
       {conflicts.length > 0 && (
-        <section className="rounded-xl border border-rose-200 bg-rose-50/50 p-5 space-y-4">
-          <div className="flex items-center gap-2 text-rose-900">
-            <AlertTriangle className="h-5 w-5 text-rose-700" />
-            <h3 className="text-sm font-bold">
-              Conflictos detectados pendientes de resolución manual ({conflicts.length})
+        <Surface className="p-6 border-[#E8C5C2] bg-[#FBF1F0]/60 space-y-4">
+          <div className="flex items-center gap-2 text-[#B85C55]">
+            <AlertTriangle className="h-4 w-4" />
+            <h3 className="font-display text-xl font-semibold">
+              Conflictos Pendientes de Resolución ({conflicts.length})
             </h3>
           </div>
           {conflicts.map((conflict) => (
             <div
               key={conflict.operation_id}
-              className="rounded-xl border border-rose-200 bg-white p-4 space-y-3"
+              className="rounded-xl border border-[#E8C5C2] bg-white p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-bold text-[#1e242b]">
+                <p className="text-xs font-semibold text-[#252522]">
                   Entidad <span className="font-mono">{conflict.entity_id.slice(0, 8)}</span> ·{' '}
                   {conflict.conflict_type}
                 </p>
-                <span className="text-xs text-[#5b6470]">
+                <span className="text-[11px] font-mono text-[#8C8981]">
                   Base v{conflict.base_version ?? '?'} vs Servidor v{conflict.server_version ?? '?'}
                 </span>
               </div>
-              <p className="text-xs text-rose-800">{conflict.message}</p>
+              <p className="text-xs text-[#B85C55]">{conflict.message}</p>
 
               <div className="space-y-2">
                 {conflict.conflicting_fields.map((field) => {
@@ -321,9 +325,9 @@ export function OutboxStatusPage() {
                   return (
                     <div
                       key={field}
-                      className="grid grid-cols-1 md:grid-cols-3 gap-2 rounded-lg border border-[#e7e5e0] bg-[#faf9f7] p-3 text-xs items-center"
+                      className="grid grid-cols-1 md:grid-cols-3 gap-2 rounded-lg border border-[#EFECE4] bg-[#FAF8F4] p-3 text-xs items-center"
                     >
-                      <div className="font-mono font-bold text-[#1e242b]">{field}</div>
+                      <div className="font-mono font-semibold text-[#252522]">{field}</div>
                       <label className="flex items-center gap-2 cursor-pointer">
                         <input
                           type="radio"
@@ -338,6 +342,7 @@ export function OutboxStatusPage() {
                               },
                             }))
                           }
+                          className="accent-[#252522]"
                         />
                         <span>
                           <strong>Local:</strong> {JSON.stringify(conflict.client_values[field])}
@@ -357,6 +362,7 @@ export function OutboxStatusPage() {
                               },
                             }))
                           }
+                          className="accent-[#252522]"
                         />
                         <span>
                           <strong>Servidor:</strong> {JSON.stringify(conflict.server_values[field])}
@@ -368,154 +374,177 @@ export function OutboxStatusPage() {
               </div>
 
               <div className="flex justify-end">
-                <button
+                <Button
                   type="button"
+                  variant="primary"
+                  size="sm"
                   onClick={() => void handleResolveConflict(conflict)}
-                  className="rounded-lg bg-[#9a7b3e] px-4 py-2 text-xs font-semibold text-white hover:bg-[#7d622e]"
                 >
                   Confirmar resolución y reenviar
-                </button>
+                </Button>
               </div>
             </div>
           ))}
-        </section>
+        </Surface>
       )}
 
-      {/* Storage & Outbox Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-[#e7e5e0] bg-white p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase text-[#5b6470]">
-            <Database className="h-4 w-4 text-[#9a7b3e]" />
-            Operaciones en Outbox
+      {/* Telemetry Strip */}
+      <Surface className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#EFECE4]">
+        <div className="p-5">
+          <div className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8C8981]">
+            <Database className="h-3.5 w-3.5 text-[#B49A62]" />
+            Cola Outbox
           </div>
-          <p className="mt-2 text-2xl font-bold">{operations.length}</p>
-          <p className="text-xs text-[#5b6470] mt-1">Conservadas con UUID idempotente</p>
+          <p className="mt-2 font-display text-3xl font-semibold text-[#252522] tabular-nums">
+            {operations.length}
+          </p>
+          <p className="text-[11px] text-[#8C8981] mt-1">Conservadas con UUID idempotente</p>
         </div>
 
-        <div className="rounded-xl border border-[#e7e5e0] bg-white p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase text-[#5b6470]">
-            <HardDrive className="h-4 w-4 text-[#9a7b3e]" />
+        <div className="p-5">
+          <div className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8C8981]">
+            <HardDrive className="h-3.5 w-3.5 text-[#B49A62]" />
             Fotografías y espacio local
           </div>
-          <p className="mt-2 text-2xl font-bold">{formatBytes(photoStats?.localPhotoBytes ?? 0)}</p>
-          <p className="text-xs text-[#5b6470] mt-1">
+          <p className="mt-2 font-mono text-2xl font-semibold text-[#252522] tabular-nums">
+            {formatBytes(photoStats?.localPhotoBytes ?? 0)}
+          </p>
+          <p className="text-[11px] text-[#8C8981] mt-1">
             {photoStats?.pendingPhotos ?? 0} pendientes · {photoStats?.syncedPhotos ?? 0} sincronizadas
           </p>
           {(photoStats?.syncedPhotos ?? 0) > 0 && (
-            <button
+            <Button
               type="button"
-              onClick={async () => {
-                const res = await pruneSyncedFullPhotoBlobs();
-                await reloadLocal();
-                window.alert(
-                  `Caché optimizada: ${res.prunedCount} foto(s) sincronizada(s) liberaron ${formatBytes(res.freedBytes)}. Las fotos pendientes permanecen intactas.`,
-                );
-              }}
-              className="mt-2 rounded border border-[#d6d3cc] bg-[#faf9f7] px-2.5 py-1 text-[11px] font-semibold hover:bg-[#f1efea]"
+              variant="secondary"
+              size="sm"
+              className="mt-2.5"
+              onClick={() => void handlePruneCache()}
             >
-              Liberar caché de fotos sincronizadas
-            </button>
+              Liberar caché sincronizada
+            </Button>
           )}
         </div>
 
-        <div className="rounded-xl border border-[#e7e5e0] bg-white p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase text-[#5b6470]">
-            <Smartphone className="h-4 w-4 text-[#9a7b3e]" />
-            Identidad de Dispositivo
+        <div className="p-5">
+          <div className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8C8981]">
+            <Smartphone className="h-3.5 w-3.5 text-[#B49A62]" />
+            Identidad del Dispositivo
           </div>
-          <p className="mt-2 text-sm font-bold truncate">
+          <p className="mt-2 text-sm font-semibold text-[#252522] truncate">
             {authSession?.device.device_name ?? config?.device_name ?? '—'}
           </p>
-          <p className="text-[11px] font-mono text-[#5b6470] truncate mt-1">
-            ID: {authSession?.device.id ?? config?.device_id ?? '—'}
+          <p className="text-[10.5px] font-mono text-[#8C8981] truncate mt-1">
+            {authSession?.device.id ?? config?.device_id ?? '—'}
           </p>
         </div>
-      </div>
+      </Surface>
 
-      {/* Admin Device Management */}
+      {/* Admin Devices */}
       {authSession?.user.role === 'ADMIN' && devices.length > 0 && (
-        <section className="rounded-xl border border-[#e7e5e0] bg-white p-5">
-          <h3 className="text-sm font-bold mb-3">Dispositivos Registrados (Administración)</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-[#e7e5e0] text-left uppercase text-[#5b6470]">
-                  <th className="py-2 pr-2">Dispositivo</th>
-                  <th className="py-2 px-2">Plataforma</th>
-                  <th className="py-2 px-2">Último sync</th>
-                  <th className="py-2 px-2">Estado</th>
-                  <th className="py-2 pl-2 text-right">Acción</th>
-                </tr>
-              </thead>
-              <tbody>
-                {devices.map((dev) => (
-                  <tr key={dev.id} className="border-b border-[#f1efea] last:border-0">
-                    <td className="py-2 pr-2 font-semibold">{dev.device_name}</td>
-                    <td className="py-2 px-2">{dev.platform}</td>
-                    <td className="py-2 px-2">
-                      {dev.last_sync_at ? formatDateTime(dev.last_sync_at) : 'Nunca'}
-                    </td>
-                    <td className="py-2 px-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          dev.auth_status === 'AUTHORIZED'
-                            ? 'bg-emerald-50 text-emerald-800'
-                            : 'bg-rose-50 text-rose-800'
-                        }`}
-                      >
-                        {dev.auth_status === 'AUTHORIZED' ? 'Autorizado' : 'Revocado'}
-                      </span>
-                    </td>
-                    <td className="py-2 pl-2 text-right">
-                      <button
+        <Surface className="p-6 overflow-x-auto">
+          <h3 className="font-display text-xl font-semibold text-[#252522] mb-4">
+            Dispositivos Registrados
+          </h3>
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-[#EFECE4] text-left text-[10px] font-semibold uppercase tracking-[0.09em] text-[#8C8981]">
+                <th className="py-2.5 pr-3">Dispositivo</th>
+                <th className="py-2.5 px-3">Plataforma</th>
+                <th className="py-2.5 px-3">Último sync</th>
+                <th className="py-2.5 px-3">Estado</th>
+                <th className="py-2.5 pl-3 text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F4F1EA]">
+              {devices.map((dev) => (
+                <tr key={dev.id} className="hover:bg-[#FAF8F4]">
+                  <td className="py-3 pr-3 font-semibold text-[#252522]">{dev.device_name}</td>
+                  <td className="py-3 px-3 text-[#5E5B54]">{dev.platform}</td>
+                  <td className="py-3 px-3 text-[#5E5B54] tabular-nums">
+                    {dev.last_sync_at ? formatDateTime(dev.last_sync_at) : 'Nunca'}
+                  </td>
+                  <td className="py-3 px-3">
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                        dev.auth_status === 'AUTHORIZED'
+                          ? 'bg-[#EDF4F0] text-[#477A65] border-[#C9DED3]'
+                          : 'bg-[#FBF1F0] text-[#B85C55] border-[#E8C5C2]'
+                      }`}
+                    >
+                      {dev.auth_status === 'AUTHORIZED' ? 'Autorizado' : 'Revocado'}
+                    </span>
+                  </td>
+                  <td className="py-3 pl-3 text-right">
+                    {dev.auth_status === 'AUTHORIZED' ? (
+                      <Button
                         type="button"
-                        onClick={() => void handleToggleDevice(dev)}
-                        className="rounded border border-[#d6d3cc] px-2.5 py-1 font-semibold hover:bg-[#faf9f7]"
+                        variant="danger"
+                        size="sm"
+                        onClick={() => setDeviceToRevoke(dev)}
                       >
-                        {dev.auth_status === 'AUTHORIZED' ? 'Revocar' : 'Reautorizar'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                        Revocar
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={async () => {
+                          await apiAuthorizeDevice(authSession, dev.id);
+                          notify({ tone: 'success', title: `Dispositivo "${dev.device_name}" reautorizado` });
+                          await reloadDevices();
+                        }}
+                      >
+                        Reautorizar
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Surface>
       )}
 
       {/* Outbox Operations Table */}
-      <div className="rounded-xl border border-[#e7e5e0] bg-white p-5">
-        <h3 className="text-sm font-bold mb-3">Cola Outbox ({operations.length})</h3>
+      <Surface className="p-6">
+        <h3 className="font-display text-xl font-semibold text-[#252522] mb-4">
+          Operaciones en Cola ({operations.length})
+        </h3>
         {loading ? (
-          <p className="text-xs text-[#5b6470]">Leyendo cola Outbox...</p>
+          <p className="text-xs text-[#8C8981]">Leyendo cola Outbox...</p>
         ) : operations.length === 0 ? (
-          <p className="text-xs text-[#5b6470]">No hay operaciones pendientes en el dispositivo.</p>
+          <p className="text-xs text-[#8C8981]">
+            No hay operaciones locales pendientes en este dispositivo.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-[#e7e5e0] text-left uppercase text-[#5b6470]">
-                  <th className="py-2 pr-2">Fecha local</th>
-                  <th className="py-2 px-2">Entidad</th>
-                  <th className="py-2 px-2">Operación</th>
-                  <th className="py-2 px-2">Versión base</th>
-                  <th className="py-2 px-2">Reintentos</th>
-                  <th className="py-2 px-2">Estado</th>
-                  <th className="py-2 pl-2">Operation ID</th>
+                <tr className="border-b border-[#EFECE4] text-left text-[10px] font-semibold uppercase tracking-[0.09em] text-[#8C8981]">
+                  <th className="py-2.5 pr-3">Fecha local</th>
+                  <th className="py-2.5 px-3">Entidad</th>
+                  <th className="py-2.5 px-3">Operación</th>
+                  <th className="py-2.5 px-3">Versión base</th>
+                  <th className="py-2.5 px-3">Reintentos</th>
+                  <th className="py-2.5 px-3">Estado</th>
+                  <th className="py-2.5 pl-3 text-right">Operation ID</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-[#F4F1EA]">
                 {operations.slice(0, 100).map((op) => (
-                  <tr key={op.operation_id} className="border-b border-[#f1efea] last:border-0">
-                    <td className="py-2 pr-2 whitespace-nowrap">{formatDateTime(op.created_at)}</td>
-                    <td className="py-2 px-2 font-mono">{op.entity_type}</td>
-                    <td className="py-2 px-2 font-semibold">{op.operation_type}</td>
-                    <td className="py-2 px-2">{op.base_version ?? 'Nueva'}</td>
-                    <td className="py-2 px-2">{op.retry_count}</td>
-                    <td className="py-2 px-2">
+                  <tr key={op.operation_id} className="hover:bg-[#FAF8F4]">
+                    <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-[#5E5B54]">
+                      {formatDateTime(op.created_at)}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-[#5E5B54]">{op.entity_type}</td>
+                    <td className="py-2.5 px-3 font-semibold text-[#252522]">{op.operation_type}</td>
+                    <td className="py-2.5 px-3 tabular-nums">{op.base_version ?? 'Nueva'}</td>
+                    <td className="py-2.5 px-3 tabular-nums">{op.retry_count}</td>
+                    <td className="py-2.5 px-3">
                       <SyncStatusBadge status={op.sync_status} />
                     </td>
-                    <td className="py-2 pl-2 font-mono text-[11px] text-[#5b6470]">
+                    <td className="py-2.5 pl-3 text-right font-mono text-[11px] text-[#8C8981]">
                       {op.operation_id.slice(0, 13)}…
                     </td>
                   </tr>
@@ -524,7 +553,34 @@ export function OutboxStatusPage() {
             </table>
           </div>
         )}
-      </div>
+      </Surface>
+
+      <ConfirmModal
+        open={logoutModalOpen}
+        title="Desvincular sesión del servidor"
+        description={
+          operations.length > 0
+            ? `Aún existen ${operations.length} operaciones locales pendientes. Al desvincular, todas las operaciones locales se conservarán intactas y no se eliminarán.`
+            : 'El dispositivo volverá a operar en modo local hasta iniciar sesión nuevamente.'
+        }
+        confirmLabel="Desvincular"
+        onCancel={() => setLogoutModalOpen(false)}
+        onConfirm={async () => {
+          setLogoutModalOpen(false);
+          await setAuthSession(null);
+          notify({ tone: 'info', title: 'Sesión desvinculada' });
+        }}
+      />
+
+      <ConfirmModal
+        open={deviceToRevoke !== null}
+        title={`Revocar dispositivo "${deviceToRevoke?.device_name ?? ''}"`}
+        description="El servidor rechazará futuras sincronizaciones desde este dispositivo con 403 DEVICE_REVOKED, mientras conserva las operaciones locales del equipo sin borrarlas."
+        confirmLabel="Sí, revocar"
+        danger
+        onCancel={() => setDeviceToRevoke(null)}
+        onConfirm={() => void confirmRevokeDevice()}
+      />
     </div>
   );
 }

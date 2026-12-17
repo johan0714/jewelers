@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react';
 import { useAppContext } from '../../app/AppContext';
+import { Button, FieldLabel, Surface } from '../../components/ui/Primitives';
+import { useToast } from '../../components/ui/ToastContext';
 import {
   apiImportCommit,
   apiImportPreview,
@@ -25,6 +27,7 @@ const MAPPABLE_FIELDS: Array<{ key: string; label: string; required?: boolean }>
 
 export function ImportPage() {
   const { authSession, triggerSync } = useAppContext();
+  const { notify } = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
@@ -34,10 +37,13 @@ export function ImportPage() {
 
   if (!authSession || authSession.user.role !== 'ADMIN') {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
-        La importación masiva desde Excel/CSV requiere iniciar sesión conectada con rol{' '}
-        <strong>ADMIN</strong> en la sección <strong>Cola Offline / Sincronización</strong>.
-      </div>
+      <Surface className="p-6 max-w-xl">
+        <p className="text-xs text-[#755C2A] leading-relaxed">
+          La importación masiva desde Excel o CSV requiere iniciar sesión conectada con rol{' '}
+          <strong className="text-[#252522]">ADMIN</strong> en la sección{' '}
+          <strong className="text-[#252522]">Sincronización</strong>.
+        </p>
+      </Surface>
     );
   }
 
@@ -64,6 +70,7 @@ export function ImportPage() {
     try {
       const res = await apiImportCommit(authSession, file, mapping);
       setCommitResult(res);
+      notify({ tone: 'success', title: 'Importación ejecutada', description: res.message });
       await triggerSync();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al ejecutar la importación.');
@@ -73,38 +80,32 @@ export function ImportPage() {
   }
 
   return (
-    <div className="space-y-5 max-w-5xl mx-auto">
-      <div>
-        <h2 className="text-xl font-bold text-[#1e242b]">Importación Masiva (Excel y CSV)</h2>
-        <p className="text-sm text-[#5b6470]">
-          Mapeo de columnas, validación, detección de duplicados, vista previa e importación idempotente auditada.
-        </p>
-      </div>
-
+    <div className="space-y-5 max-w-5xl mx-auto animate-jc-in">
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+        <div className="rounded-xl border border-[#E8C5C2] bg-[#FBF1F0] p-4 text-xs text-[#B85C55]">
           {error}
         </div>
       )}
 
       {commitResult && (
-        <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-xl border border-[#C9DED3] bg-[#EDF4F0] p-4 text-xs text-[#477A65]">
+          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
           <div>
-            <p className="font-bold">{commitResult.message}</p>
-            <p className="text-xs mt-1">
-              Lote: <span className="font-mono">{commitResult.batch_id}</span> ·{' '}
+            <p className="font-semibold text-[#252522]">{commitResult.message}</p>
+            <p className="mt-0.5 text-[#477A65]">
+              Lote <span className="font-mono">{commitResult.batch_id}</span> ·{' '}
               {commitResult.idempotent_replay ? 'Reejecución idempotente (0 duplicados)' : 'Auditoría registrada'}
             </p>
           </div>
         </div>
       )}
 
-      {/* Step 1: Select file */}
-      <section className="rounded-xl border border-[#e7e5e0] bg-white p-5 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-bold">
-          <FileSpreadsheet className="h-4 w-4 text-[#9a7b3e]" />
-          <span>1. Seleccionar archivo (.xlsx o .csv)</span>
+      <Surface className="p-6 space-y-3">
+        <div className="flex items-center gap-2">
+          <FileSpreadsheet className="h-4 w-4 text-[#B49A62]" />
+          <h3 className="font-display text-xl font-semibold text-[#252522]">
+            1. Seleccionar archivo Excel (.xlsx) o CSV
+          </h3>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <input
@@ -115,48 +116,48 @@ export function ImportPage() {
               setFile(f);
               if (f) void runPreview(f);
             }}
-            className="text-sm"
+            className="text-xs text-[#5E5B54]"
           />
-          {busy && <span className="text-xs text-[#7d622e] font-semibold">Validando filas...</span>}
+          {busy && <span className="text-xs font-medium text-[#8E6F32]">Validando filas...</span>}
         </div>
-      </section>
+      </Surface>
 
-      {/* Step 2 & 3: Column Mapping + Validation Preview */}
       {preview && (
         <>
           {preview.already_imported && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#E4D3AD] bg-[#FBF8F0] p-4 text-xs text-[#755C2A]">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#B49A62] mt-0.5" />
               <span>
-                Este archivo exacto (SHA-256 <code>{preview.file_hash.slice(0, 12)}…</code>) ya fue importado previamente. Al confirmar se devolverá el resultado idempotente sin crear duplicados.
+                Este archivo exacto (SHA-256 <code>{preview.file_hash.slice(0, 12)}…</code>) ya fue procesado anteriormente. Confirmar devolverá el resultado idempotente sin duplicar piezas.
               </span>
             </div>
           )}
 
-          <section className="rounded-xl border border-[#e7e5e0] bg-white p-5 space-y-4">
+          <Surface className="p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold">2. Asociar columnas del archivo</h3>
-              <button
+              <h3 className="font-display text-xl font-semibold text-[#252522]">
+                2. Mapeo de columnas
+              </h3>
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 disabled={busy || !file}
                 onClick={() => file && void runPreview(file, mapping)}
-                className="rounded-lg border border-[#d6d3cc] px-3 py-1.5 text-xs font-semibold hover:bg-[#faf9f7]"
               >
-                Revalidar con este mapeo
-              </button>
+                Revalidar mapeo
+              </Button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {MAPPABLE_FIELDS.map((f) => (
                 <div key={f.key}>
-                  <label className="block text-xs font-semibold text-[#5b6470] mb-1">
-                    {f.label} {f.required ? '*' : ''}
-                  </label>
+                  <FieldLabel required={f.required}>{f.label}</FieldLabel>
                   <select
                     value={mapping[f.key] ?? ''}
                     onChange={(e) =>
                       setMapping((prev) => ({ ...prev, [f.key]: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-[#d6d3cc] px-2.5 py-1.5 text-xs"
+                    className="jc-input !py-1.5 !text-xs"
                   >
                     <option value="">— Sin asignar —</option>
                     {preview.detected_columns.map((col) => (
@@ -168,73 +169,79 @@ export function ImportPage() {
                 </div>
               ))}
             </div>
-          </section>
+          </Surface>
 
-          <section className="rounded-xl border border-[#e7e5e0] bg-white p-5 space-y-4">
+          <Surface className="p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold">3. Vista previa y detección de errores</h3>
-                <p className="text-xs text-[#5b6470]">
-                  Total: <strong>{preview.total_rows}</strong> · Válidas:{' '}
-                  <strong className="text-emerald-700">{preview.valid_rows}</strong> · Duplicadas:{' '}
-                  <strong className="text-amber-700">{preview.duplicate_rows}</strong> · Con error:{' '}
-                  <strong className="text-rose-700">{preview.error_rows}</strong>
+                <h3 className="font-display text-xl font-semibold text-[#252522]">
+                  3. Vista previa y validaciones
+                </h3>
+                <p className="text-xs text-[#8C8981] mt-0.5 tabular-nums">
+                  Total: <strong className="text-[#252522]">{preview.total_rows}</strong> · Válidas:{' '}
+                  <strong className="text-[#477A65]">{preview.valid_rows}</strong> · Duplicadas:{' '}
+                  <strong className="text-[#8E6F32]">{preview.duplicate_rows}</strong> · Errores:{' '}
+                  <strong className="text-[#B85C55]">{preview.error_rows}</strong>
                 </p>
               </div>
-              <button
+              <Button
                 type="button"
-                disabled={busy || (preview.valid_rows === 0 && !preview.already_imported)}
+                variant="primary"
+                size="md"
+                loading={busy}
+                disabled={preview.valid_rows === 0 && !preview.already_imported}
                 onClick={() => void handleCommit()}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#9a7b3e] px-4 py-2 text-xs font-semibold text-white hover:bg-[#7d622e] disabled:opacity-50"
               >
-                <Upload className="h-4 w-4" />
-                Confirmar importación ({preview.valid_rows} válidas)
-              </button>
+                <Upload className="h-4 w-4 text-[#D5C39A]" />
+                Confirmar importación ({preview.valid_rows})
+              </Button>
             </div>
 
             <div className="overflow-x-auto max-h-96">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-[#e7e5e0] text-left uppercase text-[#5b6470]">
+                  <tr className="border-b border-[#EFECE4] text-left text-[10px] font-semibold uppercase tracking-[0.09em] text-[#8C8981]">
                     <th className="py-2 pr-2">Fila</th>
                     <th className="py-2 px-2">Código</th>
                     <th className="py-2 px-2">Categoría</th>
                     <th className="py-2 px-2">Material</th>
                     <th className="py-2 px-2">Bruto / Metal (g)</th>
-                    <th className="py-2 px-2">Validación</th>
+                    <th className="py-2 px-2">Resultado</th>
                     <th className="py-2 pl-2">Detalle</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-[#F4F1EA]">
                   {preview.rows.map((r) => (
-                    <tr key={r.row_number} className="border-b border-[#f1efea] last:border-0">
-                      <td className="py-2 pr-2">{r.row_number}</td>
-                      <td className="py-2 px-2 font-mono font-semibold">{r.code || '—'}</td>
+                    <tr key={r.row_number}>
+                      <td className="py-2 pr-2 tabular-nums text-[#8C8981]">{r.row_number}</td>
+                      <td className="py-2 px-2 font-mono font-semibold text-[#252522]">
+                        {r.code || '—'}
+                      </td>
                       <td className="py-2 px-2">{r.category || '—'}</td>
                       <td className="py-2 px-2">{r.material || '—'}</td>
-                      <td className="py-2 px-2 font-mono">
+                      <td className="py-2 px-2 font-mono tabular-nums">
                         {r.gross_weight_g ?? '—'} / {r.net_metal_weight_g ?? '—'}
                       </td>
                       <td className="py-2 px-2">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          className={`rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
                             r.status === 'VALID'
-                              ? 'bg-emerald-50 text-emerald-800'
+                              ? 'bg-[#EDF4F0] text-[#477A65] border-[#C9DED3]'
                               : r.status === 'DUPLICATE'
-                                ? 'bg-amber-50 text-amber-800'
-                                : 'bg-rose-50 text-rose-800'
+                                ? 'bg-[#F8F2E4] text-[#8E6F32] border-[#E4D3AD]'
+                                : 'bg-[#FBF1F0] text-[#B85C55] border-[#E8C5C2]'
                           }`}
                         >
                           {r.status}
                         </span>
                       </td>
-                      <td className="py-2 pl-2 text-rose-700">{r.errors.join(' · ') || 'OK'}</td>
+                      <td className="py-2 pl-2 text-[#B85C55]">{r.errors.join(' · ') || 'OK'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </section>
+          </Surface>
         </>
       )}
     </div>

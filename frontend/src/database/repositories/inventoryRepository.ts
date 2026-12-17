@@ -712,3 +712,41 @@ export async function suggestNextCode(
   }
   return `${prefix}-${String(maxNum + 1).padStart(5, '0')}`;
 }
+
+export interface RecentActivityItem {
+  id: string;
+  action: string;
+  entityId: string;
+  code: string | null;
+  fieldName: string | null;
+  syncResult: string;
+  timestamp: string;
+}
+
+export async function getRecentLocalActivity(
+  limit = 6,
+  database: JewelryDatabase = db,
+): Promise<RecentActivityItem[]> {
+  const entries = await database.local_audit
+    .orderBy('client_timestamp')
+    .reverse()
+    .limit(limit)
+    .toArray();
+
+  const itemIds = Array.from(new Set(entries.map((e) => e.entity_id)));
+  const items = await database.jewelry_items.bulkGet(itemIds);
+  const codeMap = new Map<string, string>();
+  for (const item of items) {
+    if (item) codeMap.set(item.id, item.code);
+  }
+
+  return entries.map((e) => ({
+    id: e.id,
+    action: e.action,
+    entityId: e.entity_id,
+    code: codeMap.get(e.entity_id) ?? null,
+    fieldName: e.field_name,
+    syncResult: e.sync_result,
+    timestamp: e.client_timestamp,
+  }));
+}

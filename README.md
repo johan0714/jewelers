@@ -12,6 +12,10 @@ Sistema profesional de inventario individualizado para joyería (~3.000 prendas,
 
 ---
 
+## Inicio rápido en Windows (un solo clic)
+
+Haz doble clic sobre [`iniciar-joyeria.bat`](iniciar-joyeria.bat) en la raíz del proyecto para levantar automáticamente el Backend (`http://127.0.0.1:8000`), el Frontend PWA (`http://127.0.0.1:5173/`) y abrir tu navegador.
+
 ## Cómo ejecutar el Backend (FastAPI + PostgreSQL + Alembic)
 
 1. Copiar `backend/.env.example` a `backend/.env` y configurar `DATABASE_URL`, `JWT_SECRET_KEY` y credenciales iniciales (nunca subir `.env` a Git).

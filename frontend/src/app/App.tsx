@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider, useAppContext } from './AppContext';
+import { ToastProvider } from '../components/ui/ToastContext';
 import { AppLayout } from '../layouts/AppLayout';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
 import { InventoryListPage } from '../modules/inventory/InventoryListPage';
@@ -17,18 +18,19 @@ function AppRoutes() {
 
   if (!ready) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#faf9f7] text-sm text-[#5b6470]">
-        Inicializando base de datos local IndexedDB...
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#F8F6F1] text-xs tracking-wide text-[#8C8981]">
+        <div className="h-5 w-5 rounded-full border-2 border-[#D5C39A] border-t-[#252522] animate-spin" />
+        <span>Preparando bóveda local de inventario...</span>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#faf9f7] p-6">
-        <div className="max-w-md rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800 space-y-2">
-          <h1 className="font-bold">Error al inicializar almacenamiento local</h1>
-          <p>{error}</p>
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F6F1] p-6">
+        <div className="max-w-md rounded-xl border border-[#E8C5C2] bg-[#FBF1F0] p-6 text-sm text-[#B85C55] space-y-2">
+          <h1 className="font-display text-xl font-semibold">Error de almacenamiento local</h1>
+          <p className="text-xs leading-relaxed">{error}</p>
         </div>
       </div>
     );
@@ -57,9 +59,11 @@ function AppRoutes() {
 export function App() {
   return (
     <BrowserRouter>
-      <AppProvider>
-        <AppRoutes />
-      </AppProvider>
+      <ToastProvider>
+        <AppProvider>
+          <AppRoutes />
+        </AppProvider>
+      </ToastProvider>
     </BrowserRouter>
   );
 }

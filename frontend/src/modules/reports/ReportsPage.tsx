@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Download, FileBarChart2 } from 'lucide-react';
 import { useAppContext } from '../../app/AppContext';
+import { Button, Surface } from '../../components/ui/Primitives';
+import { useToast } from '../../components/ui/ToastContext';
 import { getDashboardStats, type DashboardStats } from '../../database/repositories/inventoryRepository';
 import {
   apiDownloadReportXlsx,
@@ -11,6 +13,7 @@ import { formatCarats, formatGrams } from '../../utils/formatters';
 
 export function ReportsPage() {
   const { authSession } = useAppContext();
+  const { notify } = useToast();
   const [serverReport, setServerReport] = useState<ServerReportSummary | null>(null);
   const [localStats, setLocalStats] = useState<DashboardStats | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -30,8 +33,8 @@ export function ReportsPage() {
       if (authSession && !authSession.device_revoked) {
         const blob = await apiDownloadReportXlsx(authSession);
         triggerDownload(blob, `reporte_inventario_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        notify({ tone: 'success', title: 'Reporte Excel (.xlsx) descargado' });
       } else if (localStats) {
-        // Offline CSV export directly readable by Excel when disconnected
         const lines = [
           'Seccion,Descripcion,Prendas,MetalNeto_g',
           `Total,Inventario Local,${localStats.totalItems},${localStats.totalNetMetalG}`,
@@ -42,6 +45,7 @@ export function ReportsPage() {
         ];
         const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
         triggerDownload(blob, `reporte_inventario_offline_${new Date().toISOString().slice(0, 10)}.csv`);
+        notify({ tone: 'success', title: 'Exportación offline (.csv para Excel) descargada' });
       }
     } finally {
       setDownloading(false);
@@ -65,38 +69,27 @@ export function ReportsPage() {
   const totalStonesG = serverReport?.total_stones_g ?? localStats?.totalStonesG ?? 0;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-[#1e242b]">Informes de Inventario</h2>
-          <p className="text-sm text-[#5b6470]">
-            Totales operativos de prendas y pesos ({serverReport ? 'datos centrales del servidor' : 'datos locales IndexedDB'}). Sin valoración económica automática.
-          </p>
-        </div>
-        <button
-          type="button"
-          disabled={downloading}
-          onClick={() => void handleExportExcel()}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#9a7b3e] px-4 py-2 text-sm font-semibold text-white hover:bg-[#7d622e] disabled:opacity-50"
-        >
-          <Download className="h-4 w-4" />
-          {downloading
-            ? 'Generando...'
-            : serverReport
-              ? 'Exportar a Excel (.xlsx)'
-              : 'Exportar para Excel (.csv offline)'}
-        </button>
+    <div className="space-y-5 animate-jc-in">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-xs text-[#8C8981]">
+          Consolidado operativo de cantidades y pesos ({serverReport ? 'servidor central' : 'base local IndexedDB'}). Sin valoración económica automática.
+        </p>
+        <Button type="button" variant="primary" size="md" loading={downloading} onClick={() => void handleExportExcel()}>
+          <Download className="h-4 w-4 text-[#D5C39A]" />
+          {serverReport ? 'Exportar Excel (.xlsx)' : 'Exportar Excel (.csv offline)'}
+        </Button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <SummaryCard label="Total prendas" value={String(totalItems)} />
-        <SummaryCard label="Peso neto metal" value={formatGrams(totalMetalG, 3)} />
-        <SummaryCard label="Piedras (quilates)" value={formatCarats(totalStonesCt, 3)} />
-        <SummaryCard label="Piedras (gramos · 1ct=0,2g)" value={formatGrams(totalStonesG, 3)} />
-      </div>
+      {/* Unified Architectural Metrics Strip */}
+      <Surface className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#EFECE4]">
+        <MetricCell label="Total prendas" value={totalItems.toLocaleString('es-CO')} editorial />
+        <MetricCell label="Peso neto metal" value={formatGrams(totalMetalG, 3)} />
+        <MetricCell label="Piedras (quilates)" value={formatCarats(totalStonesCt, 3)} />
+        <MetricCell label="Equivalente piedras" value={formatGrams(totalStonesG, 3)} sub="1 ct = 0,2 g" />
+      </Surface>
 
       {serverReport ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <ReportTable
             title="Inventario por Estado"
             headers={['Estado', 'Prendas', 'Metal neto (g)', 'Piedras (ct)']}
@@ -139,22 +132,40 @@ export function ReportsPage() {
           />
         </div>
       ) : (
-        <div className="rounded-xl border border-[#e7e5e0] bg-white p-5 text-xs text-[#5b6470] flex items-center gap-2">
-          <FileBarChart2 className="h-4 w-4 text-[#9a7b3e]" />
+        <Surface className="p-5 flex items-center gap-3 text-xs text-[#5E5B54]">
+          <FileBarChart2 className="h-4 w-4 text-[#B49A62] shrink-0" />
           <span>
-            Mostrando totales desde IndexedDB local. Conéctate al servidor para obtener el desglose consolidado multiusuario y la exportación <code>.xlsx</code> multi-hoja.
+            Mostrando totales desde IndexedDB local. Inicia sesión con el servidor en{' '}
+            <strong>Sincronización</strong> para obtener el desglose consolidado multiusuario y exportar el libro <code>.xlsx</code> multi-hoja.
           </span>
-        </div>
+        </Surface>
       )}
     </div>
   );
 }
 
-function SummaryCard({ label, value }: { label: string; value: string }) {
+function MetricCell({
+  label,
+  value,
+  sub,
+  editorial = false,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  editorial?: boolean;
+}) {
   return (
-    <div className="rounded-xl border border-[#e7e5e0] bg-white p-4">
-      <p className="text-xs font-semibold uppercase text-[#5b6470]">{label}</p>
-      <p className="mt-2 text-xl font-bold font-mono">{value}</p>
+    <div className="p-5">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8C8981]">{label}</p>
+      <p
+        className={`mt-1.5 font-semibold text-[#252522] tabular-nums ${
+          editorial ? 'font-display text-3xl' : 'font-mono text-xl'
+        }`}
+      >
+        {value}
+      </p>
+      {sub && <p className="mt-0.5 text-[10.5px] text-[#8C8981]">{sub}</p>}
     </div>
   );
 }
@@ -169,23 +180,28 @@ function ReportTable({
   rows: string[][];
 }) {
   return (
-    <div className="rounded-xl border border-[#e7e5e0] bg-white p-5 overflow-x-auto">
-      <h3 className="text-sm font-bold mb-3">{title}</h3>
+    <Surface className="p-5 overflow-x-auto">
+      <h3 className="font-display text-xl font-semibold text-[#252522] mb-3.5">{title}</h3>
       <table className="w-full text-xs">
         <thead>
-          <tr className="border-b border-[#e7e5e0] text-left uppercase text-[#5b6470]">
-            {headers.map((h) => (
-              <th key={h} className="py-2 pr-2">
+          <tr className="border-b border-[#EFECE4] text-left text-[10px] font-semibold uppercase tracking-[0.09em] text-[#8C8981]">
+            {headers.map((h, idx) => (
+              <th key={h} className={`py-2 pr-2 ${idx >= 1 ? 'text-right' : ''}`}>
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-[#F4F1EA]">
           {rows.map((row, idx) => (
-            <tr key={idx} className="border-b border-[#f1efea] last:border-0">
+            <tr key={idx} className="hover:bg-[#FAF8F4]">
               {row.map((cell, ci) => (
-                <td key={ci} className={`py-2 pr-2 ${ci >= 1 ? 'font-mono' : 'font-medium'}`}>
+                <td
+                  key={ci}
+                  className={`py-2.5 pr-2 ${
+                    ci >= 1 ? 'text-right font-mono tabular-nums text-[#5E5B54]' : 'font-medium text-[#252522]'
+                  }`}
+                >
                   {cell}
                 </td>
               ))}
@@ -193,6 +209,6 @@ function ReportTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </Surface>
   );
 }

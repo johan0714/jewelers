@@ -8,10 +8,17 @@ export const ITEM_STATUS_LABELS: Record<ItemStatus, string> = {
 };
 
 export const ITEM_STATUS_CLASSES: Record<ItemStatus, string> = {
-  AVAILABLE: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  RESERVED: 'bg-amber-50 text-amber-800 border-amber-200',
-  SOLD: 'bg-sky-50 text-sky-800 border-sky-200',
-  ARCHIVED: 'bg-stone-100 text-stone-700 border-stone-200',
+  AVAILABLE: 'bg-[#EDF4F0] text-[#477A65] border-[#C9DED3]',
+  RESERVED: 'bg-[#F8F2E4] text-[#8E6F32] border-[#E4D3AD]',
+  SOLD: 'bg-[#EEF2F5] text-[#4A5F72] border-[#CFD9E2]',
+  ARCHIVED: 'bg-[#F1EFE9] text-[#6E6B64] border-[#DDD8CC]',
+};
+
+export const ITEM_STATUS_DOTS: Record<ItemStatus, string> = {
+  AVAILABLE: 'bg-[#477A65]',
+  RESERVED: 'bg-[#B49A62]',
+  SOLD: 'bg-[#4A5F72]',
+  ARCHIVED: 'bg-[#8C8981]',
 };
 
 export const SYNC_STATUS_LABELS: Record<SyncStatus, string> = {
@@ -22,10 +29,10 @@ export const SYNC_STATUS_LABELS: Record<SyncStatus, string> = {
 };
 
 export const SYNC_STATUS_CLASSES: Record<SyncStatus, string> = {
-  PENDING: 'bg-amber-50 text-amber-800 border-amber-200',
-  SYNCED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  CONFLICT: 'bg-rose-50 text-rose-800 border-rose-200',
-  ERROR: 'bg-red-50 text-red-800 border-red-200',
+  PENDING: 'bg-[#F8F2E4] text-[#8E6F32] border-[#E4D3AD]',
+  SYNCED: 'bg-[#EDF4F0] text-[#477A65] border-[#C9DED3]',
+  CONFLICT: 'bg-[#FBF1F0] text-[#B85C55] border-[#E8C5C2]',
+  ERROR: 'bg-[#FBF1F0] text-[#B85C55] border-[#E8C5C2]',
 };
 
 export const PHOTO_SYNC_LABELS: Record<PhotoSyncStatus, string> = {
