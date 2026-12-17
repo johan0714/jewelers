@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ivory: #faf9f7;
+  --color-ink: #1e242b;
+  --color-muted: #5b6470;
+  --color-gold: #9a7b3e;
+  --color-gold-dark: #7d622e;
+  --color-gold-soft: #f6f1e6;
+  --color-line: #e7e5e0;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-ivory);
+    color: var(--color-ink);
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

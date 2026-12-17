@@ -1,0 +1,54 @@
+{
+  "description": "Política estrictamente privada para Object Storage S3-compatible (fotografías) y ciclo de vida de 30 días para bucket externo de respaldos",
+  "photos_bucket_policy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "DenyInsecureTransport",
+        "Effect": "Deny",
+        "Principal": "*",
+        "Action": "s3:*",
+        "Resource": [
+          "arn:aws:s3:::jewelry-photos-private",
+          "arn:aws:s3:::jewelry-photos-private/*"
+        ],
+        "Condition": {
+          "Bool": {
+            "aws:SecureTransport": "false"
+          }
+        }
+      },
+      {
+        "Sid": "AllowBackendServiceAccountOnly",
+        "Effect": "Allow",
+        "Principal": {
+          "AWS": "arn:aws:iam::ACCOUNT_ID:user/jewelry-backend-service"
+        },
+        "Action": [
+          "s3:GetObject",
+          "s3:PutObject",
+          "s3:HeadObject",
+          "s3:ListBucket"
+        ],
+        "Resource": [
+          "arn:aws:s3:::jewelry-photos-private",
+          "arn:aws:s3:::jewelry-photos-private/*"
+        ]
+      }
+    ]
+  },
+  "external_backup_bucket_lifecycle": {
+    "Rules": [
+      {
+        "ID": "RetainEncryptedBackups30Days",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": ""
+        },
+        "Expiration": {
+          "Days": 30
+        }
+      }
+    ]
+  }
+}

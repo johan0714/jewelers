@@ -1,0 +1,46 @@
+# Environment and secrets (never commit credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.age
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/dev-dist/
+frontend/.vite/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+npm-debug.log*
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Local backups, dev databases and storage dumps
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+*.sql.enc
+local_storage/
+external_backups/
+minio_data/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

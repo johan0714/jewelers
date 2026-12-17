@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prototipo Visual Fase 0 — Sistema de Inventario de Joyería</title>
+  <style>
+    :root {
+      --bg: #faf9f7;
+      --surface: #ffffff;
+      --border: #e7e5e0;
+      --text: #1e242b;
+      --muted: #5b6470;
+      --gold: #9a7b3e;
+      --gold-dark: #7d622e;
+      --gold-soft: #f6f1e6;
+      --green-bg: #ecfdf5; --green-tx: #166534;
+      --amber-bg: #fffbeb; --amber-tx: #92400e; --amber-bd: #fde68a;
+      --blue-bg: #eff6ff; --blue-tx: #1e40af;
+      --red-bg: #fef2f2; --red-tx: #991b1b; --red-bd: #fecaca;
+      --gray-bg: #f3f4f6; --gray-tx: #374151;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background: #eceae4;
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .proto-banner {
+      background: #1e242b;
+      color: #f8fafc;
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .proto-banner strong { color: #e6c989; }
+    .proto-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .proto-btn {
+      background: #334155;
+      color: #fff;
+      border: 1px solid #475569;
+      padding: 6px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .proto-btn.active { background: var(--gold); border-color: var(--gold); }
+
+    .viewport-wrapper {
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+    }
+    .app-frame {
+      width: 100%;
+      max-width: 1280px;
+      min-height: 82vh;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 235px 1fr;
+      box-shadow: 0 12px 32px rgba(30, 36, 43, 0.08);
+      transition: max-width 0.2s ease;
+    }
+    .app-frame.mobile-mode {
+      max-width: 400px;
+      grid-template-columns: 1fr;
+      border: 6px solid #1e242b;
+      border-radius: 26px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .app-frame.mobile-mode .sidebar { display: none; }
+    .brand {
+      padding: 4px 10px 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .brand h1 { font-size: 16px; margin: 0; letter-spacing: 0.4px; color: var(--text); }
+    .brand span { font-size: 11px; color: var(--gold); font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+    }
+    .nav-item:hover { background: var(--bg); color: var(--text); }
+    .nav-item.active { background: var(--gold-soft); color: var(--gold-dark); font-weight: 600; }
+    .pill-count {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    .pill-red { background: var(--red-bg); color: var(--red-tx); }
+    .pill-amber { background: var(--amber-bg); color: var(--amber-tx); }
+
+    /* Main */
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .sync-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--amber-bd);
+      background: var(--amber-bg);
+      color: var(--amber-tx);
+    }
+    .sync-chip.online {
+      border-color: #bbf7d0;
+      background: var(--green-bg);
+      color: var(--green-tx);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    .content { padding: 20px; flex: 1; }
+    .app-frame.mobile-mode .content { padding: 14px; padding-bottom: 74px; }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Alerts & Cards */
+    .alert {
+      padding: 12px 14px;
+      border-radius: var(--radius);
+      font-size: 13px;
+      margin-bottom: 16px;
+      border: 1px solid var(--amber-bd);
+      background: var(--amber-bg);
+      color: var(--amber-tx);
+    }
+    .alert.danger { border-color: var(--red-bd); background: var(--red-bg); color: var(--red-tx); }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .app-frame.mobile-mode .grid-4,
+    .app-frame.mobile-mode .grid-2 { grid-template-columns: 1fr; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .b-avail { background: var(--green-bg); color: var(--green-tx); }
+    .b-res { background: var(--amber-bg); color: var(--amber-tx); }
+    .b-sold { background: var(--blue-bg); color: var(--blue-tx); }
+    .b-arch { background: var(--gray-bg); color: var(--gray-tx); }
+    .b-pend { background: var(--amber-bg); color: var(--amber-tx); border: 1px solid var(--amber-bd); }
+    .b-sync { background: var(--green-bg); color: var(--green-tx); }
+    .b-conf { background: var(--red-bg); color: var(--red-tx); border: 1px solid var(--red-bd); }
+
+    /* Buttons & Inputs */
+    .btn {
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--gold); border-color: var(--gold); color: #fff; }
+    .btn-primary:hover { background: var(--gold-dark); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+    .filters {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #d6d3cc;
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+      color: var(--text);
+      font-family: inherit;
+    }
+    .filters input, .filters select { width: auto; min-width: 150px; flex: 1; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .field { margin-bottom: 12px; }
+
+    /* Table vs Cards */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.4px; }
+    .desktop-table { display: block; overflow-x: auto; }
+    .mobile-cards { display: none; }
+    .app-frame.mobile-mode .desktop-table { display: none; }
+    .app-frame.mobile-mode .mobile-cards { display: grid; gap: 10px; }
+
+    .photo-strip { display: flex; gap: 10px; flex-wrap: wrap; }
+    .photo-box {
+      width: 92px; height: 92px;
+      border-radius: 8px;
+      border: 1px dashed #c8c3b8;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      padding: 6px;
+    }
+    .photo-box.filled {
+      border-style: solid;
+      background: linear-gradient(135deg, #f3ebd9, #e5d5b3);
+      color: #53401c;
+      font-weight: 600;
+    }
+
+    .mobile-nav {
+      display: none;
+      position: sticky;
+      bottom: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px;
+    }
+    .app-frame.mobile-mode .mobile-nav { display: grid; }
+    .mobile-nav button {
+      border: none;
+      background: transparent;
+      font-size: 11px;
+      color: var(--muted);
+      padding: 6px 2px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .mobile-nav button.active { color: var(--gold-dark); }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0 0 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .diff-box {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .app-frame.mobile-mode .diff-box { grid-template-columns: 1fr; }
+    .diff-col {
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 13px;
+    }
+    .label-preview {
+      border: 2px dashed #94a3b8;
+      padding: 10px 14px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      background: #fff;
+    }
+    .qr-placeholder {
+      width: 52px; height: 52px;
+      background: repeating-conic-gradient(#1e242b 0% 25%, #fff 0% 50%) 50% / 12px 12px;
+      border: 2px solid #1e242b;
+    }
+  </style>
+</head>
+<body>
+  <div class="proto-banner">
+    <div>
+      <strong>PROTOTIPO VISUAL — FASE 0 (SOLO DISEÑO Y VALIDACIÓN)</strong> · Datos ilustrativos de muestra, no corresponde a producción.
+    </div>
+    <div class="proto-controls">
+      <button class="proto-btn active" id="btnDesktop" onclick="setMode('desktop')">Vista Escritorio</button>
+      <button class="proto-btn" id="btnMobile" onclick="setMode('mobile')">Vista Celular (Android)</button>
+      <button class="proto-btn" id="btnNet" onclick="toggleNet()">Simular: Sin conexión (Offline)</button>
+    </div>
+  </div>
+
+  <div class="viewport-wrapper">
+    <div class="app-frame" id="appFrame">
+      <aside class="sidebar">
+        <div class="brand">
+          <span>Inventario PWA</span>
+          <h1>Joyería Central</h1>
+        </div>
+        <button class="nav-item active" data-view="dashboard" onclick="showView('dashboard')">Dashboard</button>
+        <button class="nav-item" data-view="inventory" onclick="showView('inventory')">Inventario <span class="pill-count pill-amber">3.000</span></button>
+        <button class="nav-item" data-view="form" onclick="showView('form')">+ Nueva prenda</button>
+        <button class="nav-item" data-view="detail" onclick="showView('detail')">Ficha de joya</button>
+        <button class="nav-item" data-view="conflicts" onclick="showView('conflicts')">Conflictos <span class="pill-count pill-red">1</span></button>
+        <div style="margin-top:auto; padding-top:12px; border-top:1px solid var(--border); font-size:12px; color:var(--muted);">
+          <div><strong>Usuario:</strong> Admin (Muestra)</div>
+          <div><strong>Dispositivo:</strong> Windows-PC-01</div>
+          <div><strong>Espacio local:</strong> 42 MB / 1.2 GB</div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <header class="topbar">
+          <strong id="pageTitle" style="font-size:16px;">Dashboard de Inventario</strong>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="sync-chip" id="netChip"><span class="dot"></span> Sin conexión · 3 pendientes</span>
+            <button class="btn btn-primary btn-sm" onclick="showView('form')">+ Registrar prenda</button>
+          </div>
+        </header>
+
+        <main class="content">
+          <!-- DASHBOARD -->
+          <section class="view active" id="view-dashboard">
+            <div class="alert">
+              <strong>Respaldo y sincronización:</strong> Existen <strong>3 operaciones locales pendientes</strong> (2 prendas, 1 foto) únicamente en este dispositivo. Aún no están protegidas por los respaldos centrales hasta sincronizar.
+            </div>
+            <div class="grid-4">
+              <div class="card"><div class="kpi-label">Total prendas</div><div class="kpi-val">3.000</div><div class="kpi-sub">Copia local IndexedDB</div></div>
+              <div class="card"><div class="kpi-label">Disponibles</div><div class="kpi-val" style="color:var(--green-tx)">2.740</div><div class="kpi-sub">120 reservadas · 110 vendidas · 30 archivadas</div></div>
+              <div class="card"><div class="kpi-label">Peso neto metal</div><div class="kpi-val">14.285,4 g</div><div class="kpi-sub">Calculado desde composiciones</div></div>
+              <div class="card"><div class="kpi-label">Peso de piedras</div><div class="kpi-val">412,50 ct</div><div class="kpi-sub">Equivalente: 82,500 g (1 ct = 0,2 g)</div></div>
+            </div>
+            <div class="grid-2">
+              <div class="card">
+                <div class="section-title">Distribución por Material</div>
+                <table>
+                  <thead><tr><th>Material / Pureza / Acabado</th><th>Prendas</th><th>Metal neto</th></tr></thead>
+                  <tbody>
+                    <tr><td>Oro · 18K · Amarillo</td><td>1.180</td><td>6.210,5 g</td></tr>
+                    <tr><td>Oro · 18K · Blanco / Rosa</td><td>420</td><td>2.140,2 g</td></tr>
+                    <tr><td>Plata · 925 · Natural</td><td>720</td><td>3.410,0 g</td></tr>
+                    <tr><td>Plata · 925 · Baño dorado</td><td>430</td><td>1.890,7 g</td></tr>
+                    <tr><td>Acero quirúrgico · N/A</td><td>250</td><td>634,0 g</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="card">
+                <div class="section-title">Estado de Sincronización y Fotos</div>
+                <p style="font-size:13px; color:var(--muted); margin-top:0;">Última sincronización confirmada: <strong>Hace 18 min</strong></p>
+                <div style="display:grid; gap:8px; font-size:13px;">
+                  <div><span class="badge b-sync">Sincronizado</span> 2.997 prendas confirmadas</div>
+                  <div><span class="badge b-pend">Pendiente</span> 2 prendas + 2 fotografías WebP en cola Outbox</div>
+                  <div><span class="badge b-conf">Conflicto</span> 1 prenda requiere resolución manual (<a href="#" onclick="showView('conflicts');return false;">Revisar</a>)</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- INVENTARIO -->
+          <section class="view" id="view-inventory">
+            <div class="card">
+              <div class="filters">
+                <input type="text" placeholder="Buscar por código (ej. ANI-00142)..." />
+                <select><option>Categoría: Todas</option><option>Anillo</option><option>Cadena</option><option>Pulsera</option><option>Aretes</option></select>
+                <select><option>Material: Todos</option><option>Oro 18K</option><option>Plata 925</option><option>Acero quirúrgico</option></select>
+                <select><option>Estado: Todos</option><option>Disponible</option><option>Reservada</option><option>Vendida</option><option>Archivada</option></select>
+              </div>
+              <div class="desktop-table">
+                <table>
+                  <thead>
+                    <tr><th>Código</th><th>Categoría</th><th>Material / Pureza / Acabado</th><th>Bruto / Metal / Piedras</th><th>Estado</th><th>Sync</th><th></th></tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>ANI-00142</strong></td>
+                      <td>Anillo (Talla 7)</td>
+                      <td>Oro · 18K · Amarillo</td>
+                      <td>4,20 g · 4,05 g · 0,75 ct</td>
+                      <td><span class="badge b-avail">Disponible</span></td>
+                      <td><span class="badge b-sync">Sincronizado</span></td>
+                      <td><button class="btn btn-sm" onclick="showView('detail')">Ver ficha</button></td>
+                    </tr>
+                    <tr>
+                      <td><strong>CAD-00891</strong></td>
+                      <td>Cadena (45 cm)</td>
+                      <td>Plata · 925 · Baño dorado</td>
+                      <td>11,80 g · 11,80 g · 0 ct</td>
+                      <td><span class="badge b-res">Reservada</span></td>
+                      <td><span class="badge b-pend">Pendiente</span></td>
+                      <td><button class="btn btn-sm" onclick="showView('detail')">Ver ficha</button></td>
+                    </tr>
+                    <tr>
+                      <td><strong>ARE-00315</strong></td>
+                      <td>Aretes</td>
+                      <td>Oro · 18K · Rosa</td>
+                      <td>3,10 g · 2,98 g · 0,60 ct</td>
+                      <td><span class="badge b-sold">Vendida</span></td>
+                      <td><span class="badge b-conf">Conflicto</span></td>
+                      <td><button class="btn btn-sm" onclick="showView('conflicts')">Resolver</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="mobile-cards">
+                <div class="card" style="margin:0;">
+                  <div style="display:flex; justify-content:space-between;"><strong>ANI-00142</strong><span class="badge b-avail">Disponible</span></div>
+                  <div style="font-size:13px; color:var(--muted); margin:4px 0;">Anillo (Talla 7) · Oro 18K Amarillo</div>
+                  <div style="font-size:12px;">Bruto: 4,20 g · Metal: 4,05 g · Piedras: 0,75 ct</div>
+                  <div style="margin-top:8px; display:flex; justify-content:space-between; align-items:center;">
+                    <span class="badge b-sync">Sincronizado</span>
+                    <button class="btn btn-sm" onclick="showView('detail')">Ver ficha</button>
+                  </div>
+                </div>
+                <div class="card" style="margin:0;">
+                  <div style="display:flex; justify-content:space-between;"><strong>CAD-00891</strong><span class="badge b-res">Reservada</span></div>
+                  <div style="font-size:13px; color:var(--muted); margin:4px 0;">Cadena 45 cm · Plata 925 Baño dorado</div>
+                  <div style="font-size:12px;">Bruto: 11,80 g · Metal: 11,80 g</div>
+                  <div style="margin-top:8px; display:flex; justify-content:space-between; align-items:center;">
+                    <span class="badge b-pend">Pendiente local</span>
+                    <button class="btn btn-sm" onclick="showView('detail')">Ver ficha</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- FORMULARIO NUEVA PRENDA -->
+          <section class="view" id="view-form">
+            <div class="card">
+              <div class="section-title">1. Fotografías (Máx. 5 · WebP 1600 px) <span class="badge b-pend">2 / 5 locales</span></div>
+              <div class="photo-strip">
+                <div class="photo-box filled">Foto 1<br/>Portada<br/>(198 KB)</div>
+                <div class="photo-box filled">Foto 2<br/>Detalle<br/>(224 KB)</div>
+                <div class="photo-box" style="cursor:pointer;">+ Cámara / Galería</div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="card">
+                <div class="section-title">2. Identificación y Metal</div>
+                <div class="field">
+                  <label>Código único *</label>
+                  <input type="text" value="ANI-00143" />
+                </div>
+                <div class="field">
+                  <label>Categoría * (ajusta dimensiones automáticamente)</label>
+                  <select id="fCategory" onchange="updateDimensions()">
+                    <option value="ring">Anillo</option>
+                    <option value="chain">Cadena / Collar</option>
+                    <option value="earring">Aretes</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Material *</label>
+                  <select id="fMaterial" onchange="updateMaterialDeps()">
+                    <option value="oro">Oro</option>
+                    <option value="plata">Plata</option>
+                    <option value="acero">Acero quirúrgico</option>
+                  </select>
+                </div>
+                <div class="grid-2">
+                  <div class="field"><label>Pureza *</label><select id="fPurity"></select></div>
+                  <div class="field"><label>Acabado *</label><select id="fFinish"></select></div>
+                </div>
+                <div class="field">
+                  <label>Peso neto del metal (g) *</label>
+                  <input type="number" step="0.001" id="fNetMetal" value="4.05" oninput="recalcWeights()" />
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="section-title">3. Peso Bruto y Piedras</div>
+                <div class="field">
+                  <label>Peso bruto total de la joya (g) *</label>
+                  <input type="number" step="0.001" id="fGross" value="4.20" oninput="recalcWeights()" />
+                </div>
+                <div style="padding:10px; border:1px solid var(--border); border-radius:8px; background:var(--bg); margin-bottom:10px;">
+                  <div style="font-size:12px; font-weight:700; margin-bottom:8px;">Piedra #1 (Diamante)</div>
+                  <div class="grid-2">
+                    <div class="field"><label>Cantidad</label><input type="number" min="1" id="fStoneQty" value="10" oninput="recalcWeights()" /></div>
+                    <div class="field">
+                      <label>Modalidad de peso</label>
+                      <select id="fStoneMode" onchange="recalcWeights()">
+                        <option value="PER_STONE">Por piedra (multiplica)</option>
+                        <option value="GROUP_TOTAL">Total del grupo (no multiplica)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field" style="margin-bottom:0;">
+                    <label>Peso ingresado (quilates ct)</label>
+                    <input type="number" step="0.001" id="fStoneCt" value="0.075" oninput="recalcWeights()" />
+                  </div>
+                </div>
+                <div id="weightSummary" style="font-size:13px; padding:10px; border-radius:8px; background:var(--gold-soft);"></div>
+                <div id="weightWarn" class="alert" style="display:none; margin-top:10px; margin-bottom:0;"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="section-title">4. Dimensiones Pertinentes y Observaciones</div>
+              <div class="grid-4" id="dimFields"></div>
+              <div class="field" style="margin-bottom:0;">
+                <label>Observaciones</label>
+                <textarea rows="2" placeholder="Detalles de engaste, contraste o notas internas..."></textarea>
+              </div>
+              <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+                <button class="btn" onclick="showView('inventory')">Cancelar</button>
+                <button class="btn btn-primary" onclick="alert('Prototipo Fase 0: En producción se guardará en IndexedDB y cola Outbox como Pendiente.')">Guardar prenda (Local)</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- FICHA DE JOYA -->
+          <section class="view" id="view-detail">
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+                <div>
+                  <h2 style="margin:0 0 6px;">ANI-00142 · Anillo Solitario</h2>
+                  <span class="badge b-avail">Disponible</span>
+                  <span class="badge b-sync">Sincronizado · v3</span>
+                </div>
+                <div style="display:flex; gap:8px;">
+                  <button class="btn btn-sm" onclick="showView('form')">Editar</button>
+                  <button class="btn btn-primary btn-sm" onclick="window.print()">Imprimir etiqueta</button>
+                </div>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="card">
+                <div class="section-title">Fotografías (Descarga progresiva)</div>
+                <div class="photo-strip">
+                  <div class="photo-box filled">Portada<br/>Sincronizada</div>
+                  <div class="photo-box filled">Perfil<br/>Sincronizada</div>
+                  <div class="photo-box filled">Contraste<br/>Sincronizada</div>
+                </div>
+                <div style="margin-top:14px;">
+                  <div class="section-title" style="font-size:13px;">Vista previa de etiqueta (40 × 25 mm)</div>
+                  <div class="label-preview">
+                    <div class="qr-placeholder"></div>
+                    <div style="font-size:12px;">
+                      <strong>ANI-00142</strong><br/>
+                      Anillo · Oro 18K<br/>
+                      Bruto: 4,20 g · Talla 7
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="section-title">Especificaciones y Pesos Calculados</div>
+                <table>
+                  <tbody>
+                    <tr><th>Material / Pureza / Acabado</th><td>Oro · 18K · Amarillo</td></tr>
+                    <tr><th>Peso bruto</th><td>4,200 g</td></tr>
+                    <tr><th>Peso neto metal (calculado)</th><td>4,050 g</td></tr>
+                    <tr><th>Peso piedras (calculado)</th><td>0,750 ct (0,150 g)</td></tr>
+                    <tr><th>Talla anillo</th><td>7 (Sistema: US configurable)</td></tr>
+                    <tr><th>Ancho banda</th><td>2,4 mm</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <div class="section-title">Historial de Auditoría (Append-Only)</div>
+              <table>
+                <thead><tr><th>Fecha UTC</th><th>Usuario / Dispositivo</th><th>Campo</th><th>Anterior → Nuevo</th><th>Resultado</th></tr></thead>
+                <tbody>
+                  <tr><td>2026-12-17 19:40Z</td><td>María · Android-Vitrina1</td><td>observations</td><td>— → "Verificado engaste"</td><td><span class="badge b-sync">ACCEPTED</span></td></tr>
+                  <tr><td>2026-12-16 14:12Z</td><td>Admin · Windows-PC-01</td><td>CREATE</td><td>Registro inicial v1</td><td><span class="badge b-sync">ACCEPTED</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- CONFLICTOS -->
+          <section class="view" id="view-conflicts">
+            <div class="alert danger">
+              <strong>Conflicto detectado sin sobrescritura silenciosa:</strong> La prenda <strong>ARE-00315</strong> fue modificada en dos dispositivos desde la versión <code>v2</code>. Seleccione qué valores conservar para generar la versión <code>v4</code>.
+            </div>
+            <div class="card">
+              <div class="section-title">Prenda ARE-00315 · Campo en conflicto: <code>status</code> (Estado)</div>
+              <div class="diff-box">
+                <div class="diff-col">
+                  <strong>Cambio local (Este dispositivo · Offline)</strong>
+                  <p>Estado propuesto: <span class="badge b-sold">Vendida</span></p>
+                  <p style="font-size:12px; color:var(--muted);">Base: v2 · 2026-12-17 15:10 local · Usuario: Carlos</p>
+                  <button class="btn btn-sm">Elegir valor local</button>
+                </div>
+                <div class="diff-col" style="border-color:var(--gold); background:var(--gold-soft);">
+                  <strong>Valor confirmado en servidor (Actual v3)</strong>
+                  <p>Estado actual: <span class="badge b-res">Reservada</span></p>
+                  <p style="font-size:12px; color:var(--muted);">Servidor: v3 · 2026-12-17 15:04 local · Usuario: Laura (Android-2)</p>
+                  <button class="btn btn-primary btn-sm">Conservar valor servidor</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <nav class="mobile-nav">
+          <button class="active" data-view="dashboard" onclick="showView('dashboard')">Inicio</button>
+          <button data-view="inventory" onclick="showView('inventory')">Inventario</button>
+          <button data-view="form" onclick="showView('form')">+ Nueva</button>
+          <button data-view="detail" onclick="showView('detail')">Ficha</button>
+          <button data-view="conflicts" onclick="showView('conflicts')">Conflictos</button>
+        </nav>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TITLES = {
+      dashboard: 'Dashboard de Inventario',
+      inventory: 'Inventario de Prendas',
+      form: 'Registrar / Editar Prenda',
+      detail: 'Ficha Detallada de Joya',
+      conflicts: 'Resolución de Conflictos'
+    };
+    let offline = true;
+
+    function showView(id) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + id).classList.add('active');
+      document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === id));
+      document.getElementById('pageTitle').textContent = TITLES[id];
+    }
+
+    function setMode(mode) {
+      const frame = document.getElementById('appFrame');
+      frame.classList.toggle('mobile-mode', mode === 'mobile');
+      document.getElementById('btnDesktop').classList.toggle('active', mode === 'desktop');
+      document.getElementById('btnMobile').classList.toggle('active', mode === 'mobile');
+    }
+
+    function toggleNet() {
+      offline = !offline;
+      const chip = document.getElementById('netChip');
+      const btn = document.getElementById('btnNet');
+      if (offline) {
+        chip.className = 'sync-chip';
+        chip.innerHTML = '<span class="dot"></span> Sin conexión · 3 pendientes';
+        btn.textContent = 'Simular: Sin conexión (Offline)';
+      } else {
+        chip.className = 'sync-chip online';
+        chip.innerHTML = '<span class="dot"></span> En línea · Sincronizando...';
+        btn.textContent = 'Simular: Con conexión (Online)';
+      }
+    }
+
+    const MAT_MAP = {
+      oro: { purities: ['18K'], finishes: ['Amarillo', 'Blanco', 'Rosa'] },
+      plata: { purities: ['925'], finishes: ['Natural', 'Baño dorado'] },
+      acero: { purities: ['No aplica'], finishes: ['Natural', 'Pulido', 'Mate', 'Dorado'] }
+    };
+
+    function updateMaterialDeps() {
+      const m = document.getElementById('fMaterial').value;
+      const pSel = document.getElementById('fPurity');
+      const fSel = document.getElementById('fFinish');
+      pSel.innerHTML = MAT_MAP[m].purities.map(x => `<option>${x}</option>`).join('');
+      fSel.innerHTML = MAT_MAP[m].finishes.map(x => `<option>${x}</option>`).join('');
+    }
+
+    function updateDimensions() {
+      const cat = document.getElementById('fCategory').value;
+      const box = document.getElementById('dimFields');
+      if (cat === 'ring') {
+        box.innerHTML = `
+          <div class="field"><label>Talla anillo (3–16 · Sist. US)</label><input type="number" step="0.5" min="3" max="16" value="7" /></div>
+          <div class="field"><label>Ancho (mm)</label><input type="number" step="0.1" value="2.4" /></div>
+        `;
+      } else if (cat === 'chain') {
+        box.innerHTML = `
+          <div class="field"><label>Largo (cm)</label><input type="number" step="0.5" value="45" /></div>
+          <div class="field"><label>Ancho eslabón (mm)</label><input type="number" step="0.1" value="1.8" /></div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="field"><label>Ancho (mm)</label><input type="number" step="0.1" value="8.0" /></div>
+          <div class="field"><label>Alto (mm)</label><input type="number" step="0.1" value="12.0" /></div>
+          <div class="field"><label>Diámetro (mm)</label><input type="number" step="0.1" placeholder="Opcional" /></div>
+        `;
+      }
+    }
+
+    function recalcWeights() {
+      const gross = parseFloat(document.getElementById('fGross').value) || 0;
+      const net = parseFloat(document.getElementById('fNetMetal').value) || 0;
+      const qty = parseInt(document.getElementById('fStoneQty').value, 10) || 0;
+      const mode = document.getElementById('fStoneMode').value;
+      const ctVal = parseFloat(document.getElementById('fStoneCt').value) || 0;
+
+      const totalCt = mode === 'PER_STONE' ? qty * ctVal : ctVal;
+      const stonesG = totalCt * 0.2;
+      const expected = net + stonesG;
+      const diff = gross - expected;
+      const tol = Math.max(0.10, gross * 0.03);
+
+      document.getElementById('weightSummary').innerHTML =
+        `<strong>Cálculo en vivo:</strong> Piedras = <strong>${totalCt.toFixed(3)} ct</strong> (${stonesG.toFixed(3)} g) · Suma componentes = <strong>${expected.toFixed(3)} g</strong> · Diferencia vs bruto = <strong>${diff.toFixed(3)} g</strong>`;
+
+      const warn = document.getElementById('weightWarn');
+      if (Math.abs(diff) > tol || expected > gross + 0.05) {
+        warn.style.display = 'block';
+        warn.innerHTML = `<strong>Advertencia de consistencia (no bloqueante):</strong> La diferencia entre peso bruto (${gross.toFixed(3)} g) y la suma de metal + piedras (${expected.toFixed(3)} g) supera la tolerancia (${tol.toFixed(2)} g). Los valores ingresados no se modifican automáticamente.`;
+      } else {
+        warn.style.display = 'none';
+      }
+    }
+
+    updateMaterialDeps();
+    updateDimensions();
+    recalcWeights();
+  </script>
+</body>
+</html>
