@@ -341,3 +341,7 @@ class AuditLogOut(BaseModel):
 class BackupConfigUpdateIn(BaseModel):
     target_dir: str = Field(min_length=1, max_length=500)
     retention_days: int = Field(default=30, ge=1, le=3650)
+
+
+class BackupPickFolderIn(BaseModel):
+    initial_dir: str | None = Field(default=None, max_length=500)

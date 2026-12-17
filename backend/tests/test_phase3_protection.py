@@ -345,6 +345,8 @@ def test_backup_api_config_run_and_restore_verification(test_env, tmp_path: Path
 
     # EMPLOYEE must be forbidden from viewing or changing backup settings
     assert client.get("/api/backups/status", headers=emp_headers).status_code == 403
+    assert client.get("/api/backups/browse", headers=emp_headers).status_code == 403
+    assert client.post("/api/backups/pick-folder", headers=emp_headers).status_code == 403
     assert (
         client.put(
             "/api/backups/config",
@@ -396,6 +398,13 @@ def test_backup_api_config_run_and_restore_verification(test_env, tmp_path: Path
     assert cfg_body["retention_days"] == 45
     assert cfg_body["directory_health"]["writable"] is True
     assert custom_dir.is_dir()
+
+    # Browse endpoint navigates directories safely for ADMIN and discovers created folders
+    r_browse = client.get(f"/api/backups/browse?path={tmp_path / 'OneDrive_Simulado'}", headers=admin_headers)
+    assert r_browse.status_code == 200
+    browse_body = r_browse.json()
+    assert any(f["name"] == "Respaldos_Joyeria" for f in browse_body["folders"])
+    assert len(browse_body["quick_roots"]) >= 1
 
     # Reject a path pointing to an existing regular file
     not_a_dir = tmp_path / "archivo_plano.txt"

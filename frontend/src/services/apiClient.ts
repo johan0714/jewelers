@@ -585,3 +585,43 @@ export async function apiVerifyLatestBackup(session: AuthSession): Promise<Backu
   });
   return parseResponse<BackupVerifyResponse>(resp);
 }
+
+export interface BackupPickFolderResponse {
+  supported: boolean;
+  selected_path: string | null;
+  cancelled: boolean;
+  reason?: string;
+}
+
+export interface BackupBrowseResponse {
+  current_path: string;
+  parent_path: string | null;
+  folders: Array<{ name: string; path: string }>;
+  quick_roots: Array<{ label: string; path: string }>;
+}
+
+export async function apiPickBackupFolder(
+  session: AuthSession,
+  initialDir?: string,
+): Promise<BackupPickFolderResponse> {
+  const resp = await fetch(`${session.api_base_url}/api/backups/pick-folder`, {
+    method: 'POST',
+    headers: { ...authHeaders(session), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ initial_dir: initialDir || null }),
+  });
+  return parseResponse<BackupPickFolderResponse>(resp);
+}
+
+export async function apiBrowseBackupFolders(
+  session: AuthSession,
+  path?: string,
+): Promise<BackupBrowseResponse> {
+  const params = new URLSearchParams();
+  if (path) params.set('path', path);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  const resp = await fetch(`${session.api_base_url}/api/backups/browse${qs}`, {
+    method: 'GET',
+    headers: authHeaders(session),
+  });
+  return parseResponse<BackupBrowseResponse>(resp);
+}

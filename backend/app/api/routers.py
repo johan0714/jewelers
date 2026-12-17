@@ -16,10 +16,12 @@ from app.auth.security import (
     verify_password,
 )
 from app.backups.backup_manager import (
+    browse_server_directories,
     create_database_backup,
     create_independent_photos_backup,
     list_backup_history,
     load_effective_backup_config,
+    open_native_folder_dialog,
     save_backup_config,
     verify_latest_backup_set,
 )
@@ -45,6 +47,7 @@ from app.schemas.dto import (
     ArchiveIn,
     AuditLogOut,
     BackupConfigUpdateIn,
+    BackupPickFolderIn,
     CatalogBundleOut,
     CategoryOut,
     ChangePasswordIn,
@@ -782,6 +785,34 @@ def backup_status_endpoint(
         "config": config,
         "history": history,
     }
+
+
+@api_router.post("/backups/pick-folder")
+def backup_pick_folder_endpoint(
+    request: Request,
+    payload: BackupPickFolderIn | None = None,
+    _auth: AuthContext = Depends(require_roles("ADMIN")),
+) -> dict[str, Any]:
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        return {
+            "supported": False,
+            "selected_path": None,
+            "cancelled": False,
+            "reason": "Acceso desde otro dispositivo: usando explorador integrado.",
+        }
+    return open_native_folder_dialog(initial_dir=payload.initial_dir if payload else None)
+
+
+@api_router.get("/backups/browse")
+def backup_browse_folders_endpoint(
+    path: str | None = Query(default=None),
+    _auth: AuthContext = Depends(require_roles("ADMIN")),
+) -> dict[str, Any]:
+    try:
+        return browse_server_directories(path)
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_BROWSE_PATH", str(exc)) from exc
 
 
 @api_router.put("/backups/config")

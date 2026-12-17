@@ -2,24 +2,32 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowUp,
   CheckCircle2,
+  ChevronRight,
   Cloud,
   Database,
+  Folder,
   FolderCog,
+  FolderOpen,
   HardDrive,
   Image,
   Play,
   RefreshCw,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { useAppContext } from '../../app/AppContext';
 import { Button, FieldLabel, Surface } from '../../components/ui/Primitives';
 import { useToast } from '../../components/ui/ToastContext';
 import {
+  apiBrowseBackupFolders,
   apiGetBackupStatus,
+  apiPickBackupFolder,
   apiRunBackupNow,
   apiUpdateBackupConfig,
   apiVerifyLatestBackup,
+  type BackupBrowseResponse,
   type BackupStatusResponse,
   type BackupVerifyResponse,
 } from '../../services/apiClient';
@@ -44,6 +52,11 @@ export function BackupsPage() {
   const [retentionDays, setRetentionDays] = useState('30');
   const [loading, setLoading] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [pickingFolder, setPickingFolder] = useState(false);
+  const [browseOpen, setBrowseOpen] = useState(false);
+  const [browseLoading, setBrowseLoading] = useState(false);
+  const [browseData, setBrowseData] = useState<BackupBrowseResponse | null>(null);
+  const [browseError, setBrowseError] = useState<string | null>(null);
   const [runningBackup, setRunningBackup] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [lastVerification, setLastVerification] = useState<BackupVerifyResponse['verification'] | null>(null);
@@ -126,6 +139,45 @@ export function BackupsPage() {
       notify({ tone: 'error', title: 'Error al guardar carpeta', description: msg });
     } finally {
       setSavingConfig(false);
+    }
+  }
+
+  async function openFolderBrowser(startPath?: string) {
+    if (!authSession) return;
+    setBrowseOpen(true);
+    setBrowseLoading(true);
+    setBrowseError(null);
+    try {
+      const res = await apiBrowseBackupFolders(authSession, startPath);
+      setBrowseData(res);
+    } catch (err) {
+      setBrowseError(err instanceof Error ? err.message : 'No se pudieron listar las carpetas.');
+    } finally {
+      setBrowseLoading(false);
+    }
+  }
+
+  async function handlePickNativeFolder() {
+    if (!authSession) return;
+    setPickingFolder(true);
+    setError(null);
+    try {
+      // Opens native Explorer starting in Documents (or user's current folder if customized)
+      const res = await apiPickBackupFolder(authSession);
+      if (res.supported && res.selected_path) {
+        setTargetDir(res.selected_path);
+        notify({
+          tone: 'success',
+          title: 'Carpeta seleccionada',
+          description: 'Haz clic en «Guardar carpeta y retención» para confirmar el cambio.',
+        });
+      } else if (!res.supported) {
+        await openFolderBrowser();
+      }
+    } catch {
+      await openFolderBrowser();
+    } finally {
+      setPickingFolder(false);
     }
   }
 
@@ -289,17 +341,43 @@ export function BackupsPage() {
 
           <form onSubmit={handleSaveConfig} className="space-y-4">
             <div>
-              <FieldLabel htmlFor="backup-target-dir">Ruta de la carpeta en el equipo</FieldLabel>
-              <input
-                id="backup-target-dir"
-                type="text"
-                required
-                value={targetDir}
-                onChange={(e) => setTargetDir(e.target.value)}
-                placeholder="Ej: C:\Users\Joyeria\OneDrive\Respaldos_Joyeria_Central"
-                className="jc-input font-mono text-xs"
-              />
-              {cfg?.directory_health.error && (
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <FieldLabel htmlFor="backup-target-dir">Ruta de la carpeta en el equipo</FieldLabel>
+                <button
+                  type="button"
+                  onClick={() => void openFolderBrowser()}
+                  className="text-[11px] font-medium text-[#8E6F32] hover:text-[#252522] underline underline-offset-2 transition-colors"
+                >
+                  Explorador integrado
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id="backup-target-dir"
+                  type="text"
+                  required
+                  value={targetDir}
+                  onChange={(e) => setTargetDir(e.target.value)}
+                  placeholder="Ej: C:\Users\Joyeria\Documents\Respaldos_Joyeria_Central"
+                  className="jc-input font-mono text-xs flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void handlePickNativeFolder()}
+                  disabled={pickingFolder}
+                  className="shrink-0 justify-center"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-[#B49A62]" />
+                  {pickingFolder ? 'Abriendo Documentos...' : 'Examinar carpeta...'}
+                </Button>
+              </div>
+              {cfg && targetDir.trim().toLowerCase() !== cfg.target_dir.toLowerCase() && (
+                <p className="mt-1.5 text-[11px] font-medium text-[#477A65]">
+                  Nueva ruta lista. Haz clic en «Guardar carpeta y retención» para aplicarla.
+                </p>
+              )}
+              {cfg?.directory_health.error && targetDir.trim().toLowerCase() === cfg.target_dir.toLowerCase() && (
                 <p className="mt-1.5 text-[11px] text-[#8E6F32]">{cfg.directory_health.error}</p>
               )}
             </div>
@@ -520,6 +598,127 @@ export function BackupsPage() {
           )}
         </Surface>
       </div>
+
+      {/* In-app Folder Explorer Modal (always available + automatic fallback for remote/mobile/Linux) */}
+      {browseOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#252522]/45 backdrop-blur-[2px] p-4"
+          onClick={() => setBrowseOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-2xl border border-[#E5E0D5] bg-white shadow-2xl overflow-hidden animate-jc-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#EFECE4] bg-[#FAF8F4]">
+              <div className="flex items-center gap-2">
+                <FolderOpen className="h-4 w-4 text-[#B49A62]" />
+                <h3 className="font-display text-lg font-semibold text-[#252522]">
+                  Seleccionar carpeta de respaldo
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBrowseOpen(false)}
+                aria-label="Cerrar explorador"
+                className="rounded-lg p-1.5 text-[#8C8981] hover:bg-[#EFECE4] hover:text-[#252522]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {browseData && (
+                <div className="flex flex-wrap gap-1.5">
+                  {browseData.quick_roots.map((root) => (
+                    <button
+                      key={root.path}
+                      type="button"
+                      onClick={() => void openFolderBrowser(root.path)}
+                      className="rounded-lg border border-[#E5E0D5] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-medium text-[#5E5B54] hover:border-[#B49A62] hover:text-[#252522] transition-colors"
+                    >
+                      {root.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 rounded-lg border border-[#E5E0D5] bg-[#F8F6F1] px-3 py-2">
+                <button
+                  type="button"
+                  disabled={!browseData?.parent_path || browseLoading}
+                  onClick={() => browseData?.parent_path && void openFolderBrowser(browseData.parent_path)}
+                  title="Subir a carpeta superior"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#E5E0D5] bg-white px-2 py-1 text-[11px] font-medium text-[#252522] hover:border-[#B49A62] disabled:opacity-40"
+                >
+                  <ArrowUp className="h-3 w-3" />
+                  Subir
+                </button>
+                <span className="font-mono text-xs text-[#252522] truncate flex-1">
+                  {browseData?.current_path ?? 'Cargando...'}
+                </span>
+              </div>
+
+              {browseError && (
+                <div className="rounded-lg border border-[#E8C5C2] bg-[#FBF1F0] px-3 py-2 text-xs text-[#B85C55]">
+                  {browseError}
+                </div>
+              )}
+
+              <div className="max-h-64 overflow-y-auto rounded-xl border border-[#EFECE4] divide-y divide-[#F4F1EA]">
+                {browseLoading ? (
+                  <p className="p-4 text-xs text-[#8C8981]">Leyendo carpetas...</p>
+                ) : browseData && browseData.folders.length === 0 ? (
+                  <p className="p-4 text-xs text-[#8C8981]">
+                    No hay subcarpetas aquí. Puedes seleccionar esta carpeta directamente.
+                  </p>
+                ) : (
+                  browseData?.folders.map((folder) => (
+                    <button
+                      key={folder.path}
+                      type="button"
+                      onClick={() => void openFolderBrowser(folder.path)}
+                      className="w-full flex items-center justify-between px-3.5 py-2.5 text-left text-xs text-[#252522] hover:bg-[#FAF8F4] transition-colors"
+                    >
+                      <span className="flex items-center gap-2.5 truncate">
+                        <Folder className="h-4 w-4 text-[#B49A62] shrink-0" />
+                        <span className="truncate font-medium">{folder.name}</span>
+                      </span>
+                      <ChevronRight className="h-3.5 w-3.5 text-[#8C8981] shrink-0" />
+                    </button>
+                  ))
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-1">
+                <p className="text-[11px] text-[#8C8981]">
+                  Se guardará el respaldo en la carpeta abierta actualmente.
+                </p>
+                <div className="flex items-center justify-end gap-2">
+                  <Button type="button" variant="secondary" onClick={() => setBrowseOpen(false)}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={!browseData?.current_path}
+                    onClick={() => {
+                      if (!browseData?.current_path) return;
+                      setTargetDir(browseData.current_path);
+                      setBrowseOpen(false);
+                      notify({
+                        tone: 'success',
+                        title: 'Carpeta seleccionada',
+                        description: 'Haz clic en «Guardar carpeta y retención» para confirmar.',
+                      });
+                    }}
+                  >
+                    Seleccionar esta carpeta
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

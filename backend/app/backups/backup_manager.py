@@ -5,7 +5,9 @@ import json
 import os
 import shutil
 import sqlite3
+import string
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -604,3 +606,165 @@ def verify_latest_backup_set(
     }
     append_backup_log(target_dir, event)
     return event
+
+
+def _default_documents_dir() -> Path:
+    docs = Path.home() / "Documents"
+    if docs.is_dir():
+        return docs
+    return Path.home()
+
+
+def open_native_folder_dialog(initial_dir: str | None = None) -> dict[str, Any]:
+    """
+    Opens the OS native Explorer folder picker (tkinter.filedialog.askdirectory) in an isolated
+    subprocess so it always runs safely on a main GUI thread without blocking Uvicorn.
+    Starts in Documents by default when initial_dir is omitted or does not exist yet.
+    """
+    start_path = _default_documents_dir()
+    if initial_dir and initial_dir.strip():
+        candidate = Path(initial_dir.strip()).expanduser()
+        if candidate.is_dir():
+            start_path = candidate.resolve()
+        elif candidate.parent.is_dir():
+            start_path = candidate.parent.resolve()
+
+    if os.name != "nt" and not os.environ.get("DISPLAY"):
+        return {
+            "supported": False,
+            "selected_path": None,
+            "cancelled": False,
+            "reason": "El servidor no tiene entorno gráfico local; utiliza el explorador integrado.",
+        }
+
+    helper_code = (
+        "import json, sys, tkinter as tk\n"
+        "from tkinter import filedialog\n"
+        "initial = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "root = tk.Tk()\n"
+        "root.withdraw()\n"
+        "try:\n"
+        "    root.attributes('-topmost', True)\n"
+        "except Exception:\n"
+        "    pass\n"
+        "root.update()\n"
+        "chosen = filedialog.askdirectory(\n"
+        "    parent=root,\n"
+        "    initialdir=initial or None,\n"
+        "    title='Seleccionar carpeta para respaldos — Joyería Central',\n"
+        "    mustexist=False,\n"
+        ")\n"
+        "root.destroy()\n"
+        "print(json.dumps({'selected_path': chosen or None, 'cancelled': not bool(chosen)}, ensure_ascii=False))\n"
+    )
+
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", helper_code, str(start_path)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=180,
+            env=env,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {
+            "supported": True,
+            "selected_path": None,
+            "cancelled": True,
+            "reason": "Tiempo de espera agotado al seleccionar carpeta.",
+        }
+    except Exception as exc:
+        return {
+            "supported": False,
+            "selected_path": None,
+            "cancelled": False,
+            "reason": f"No se pudo abrir el selector nativo: {exc}",
+        }
+
+    if proc.returncode != 0:
+        return {
+            "supported": False,
+            "selected_path": None,
+            "cancelled": False,
+            "reason": proc.stderr.strip() or "El entorno actual no soporta selector nativo.",
+        }
+
+    try:
+        parsed = json.loads(proc.stdout.strip().splitlines()[-1])
+        selected = parsed.get("selected_path")
+        if isinstance(selected, str) and selected.strip():
+            selected = str(Path(selected.strip()).resolve())
+        return {
+            "supported": True,
+            "selected_path": selected,
+            "cancelled": bool(parsed.get("cancelled", not bool(selected))),
+        }
+    except Exception:
+        return {
+            "supported": False,
+            "selected_path": None,
+            "cancelled": False,
+            "reason": "Respuesta inesperada del selector de carpetas.",
+        }
+
+
+def browse_server_directories(path_str: str | None = None) -> dict[str, Any]:
+    """
+    Safe server-side directory browser for ADMIN fallback (remote access, headless servers, or tablets).
+    Lists quick roots (Documents, OneDrive, drives) and immediate readable subdirectories.
+    """
+    target = _default_documents_dir()
+    if path_str and path_str.strip():
+        candidate = Path(path_str.strip()).expanduser()
+        if candidate.is_dir():
+            target = candidate.resolve()
+        elif candidate.parent.is_dir():
+            target = candidate.parent.resolve()
+        else:
+            raise ValueError(f"La carpeta '{path_str}' no existe o no es accesible.")
+
+    parent_path = str(target.parent) if target.parent != target else None
+
+    folders: list[dict[str, str]] = []
+    try:
+        for entry in sorted(target.iterdir(), key=lambda p: p.name.lower()):
+            if entry.name.startswith(".") or entry.name.startswith("$"):
+                continue
+            try:
+                if entry.is_dir():
+                    folders.append({"name": entry.name, "path": str(entry.resolve())})
+            except PermissionError:
+                continue
+    except PermissionError as exc:
+        raise ValueError(f"Sin permiso para listar el contenido de '{target}'.") from exc
+
+    quick_roots: list[dict[str, str]] = []
+    home = Path.home()
+    for label, p in [
+        ("Documentos", home / "Documents"),
+        ("Escritorio", home / "Desktop"),
+        ("OneDrive", home / "OneDrive"),
+        ("Google Drive", home / "Google Drive"),
+        ("Inicio de usuario", home),
+    ]:
+        if p.is_dir():
+            quick_roots.append({"label": label, "path": str(p.resolve())})
+
+    if os.name == "nt":
+        for letter in string.ascii_uppercase:
+            drive = Path(f"{letter}:\\")
+            if drive.exists():
+                quick_roots.append({"label": f"Disco ({letter}:)", "path": str(drive)})
+    else:
+        quick_roots.append({"label": "Raíz (/)", "path": "/"})
+
+    return {
+        "current_path": str(target),
+        "parent_path": parent_path,
+        "folders": folders[:200],
+        "quick_roots": quick_roots,
+    }

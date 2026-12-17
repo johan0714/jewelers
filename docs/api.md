@@ -53,6 +53,8 @@ Códigos clave:
 | `GET` | `/api/photos/{id}/file` | Todos autenticados | Descarga autenticada de fotografía privada (`?variant=thumb` o `?variant=full`). |
 | `GET` | `/api/audit` | `ADMIN` | Consultar historial central append-only filtrado por `entity_id` o `entity_type`. |
 | `GET` | `/api/backups/status` | `ADMIN` | Consultar carpeta configurada de respaldos, estado de permisos, espacio libre, carpetas sugeridas e historial. |
+| `POST` | `/api/backups/pick-folder` | `ADMIN` | Abrir el selector nativo de carpetas del sistema operativo (iniciando en Documentos) cuando se accede localmente desde el equipo servidor. |
+| `GET` | `/api/backups/browse` | `ADMIN` | Explorar carpetas y discos disponibles en el equipo servidor (usado como explorador integrado o respaldo en acceso remoto). |
 | `PUT` | `/api/backups/config` | `ADMIN` | Validar permisos de escritura y guardar nueva carpeta destino y días de retención (auditoría `UPDATE_BACKUP_CONFIG`). |
 | `POST` | `/api/backups/run` | `ADMIN` | Ejecutar respaldo cifrado inmediato (BD + fotografías independientes) en la carpeta configurada (auditoría `RUN_BACKUP`). |
 | `POST` | `/api/backups/verify-latest` | `ADMIN` | Descifrar y comprobar restauración íntegra (SHA-256) del último par de respaldos (auditoría `VERIFY_BACKUP_RESTORE`). |
