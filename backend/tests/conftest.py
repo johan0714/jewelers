@@ -26,6 +26,8 @@ def test_env(tmp_path: Path):
     alembic_cfg = Config(str(backend_root / "alembic.ini"))
     alembic_cfg.set_main_option("script_location", str(backend_root / "migrations"))
     os.environ["DATABASE_URL"] = db_url
+    os.environ["BOOTSTRAP_ADMIN_USERNAME"] = ""
+    os.environ["BOOTSTRAP_ADMIN_PASSWORD"] = ""
     from app.core.config import get_settings
     get_settings.cache_clear()
 

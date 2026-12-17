@@ -35,10 +35,12 @@ Códigos clave:
 | `GET` | `/api/health` | Público | Verificación de estado del servicio. |
 | `POST` | `/api/auth/login` | Público | Inicio de sesión, registro/actualización de dispositivo, emisión JWT y expiración de sesión offline. |
 | `GET` | `/api/auth/me` | Todos autenticados | Revalidación de sesión, rol y autorización vigente del dispositivo. |
+| `POST` | `/api/auth/change-password` | Todos autenticados | Cambio de contraseña propia verificando clave actual (Argon2id + auditoría `CHANGE_PASSWORD`). |
 | `GET` | `/api/devices` | `ADMIN` | Lista de dispositivos registrados, última sincronización y estado (`AUTHORIZED`/`REVOKED`). |
 | `POST` | `/api/devices/{id}/revoke` | `ADMIN` | Revocar dispositivo (bloquea futuros envíos conservando pendientes locales) con auditoría. |
 | `POST` | `/api/devices/{id}/authorize` | `ADMIN` | Reautorizar un dispositivo previamente revocado. |
-| `GET` / `POST` | `/api/users` | `ADMIN` | Consultar y crear usuarios con contraseña Argon2id y rol asignado. |
+| `GET` / `POST` / `PATCH` | `/api/users` | `ADMIN` | Consultar, crear y editar usuarios con contraseña Argon2id y rol asignado. |
+| `POST` | `/api/users/{id}/reset-password` | `ADMIN` | Restablecer contraseña de un usuario (Argon2id + auditoría `RESET_PASSWORD`). |
 | `GET` | `/api/catalogs` | Todos autenticados | Descargar catálogos completos (categorías, materiales, purezas, acabados, tipos de piedras). |
 | `GET` | `/api/inventory` | Todos autenticados | Consultar inventario paginado (`page`, `page_size`, `search`, `category_id`, `status`). |
 | `GET` | `/api/inventory/{id}` | Todos autenticados | Consultar ficha completa con metales, piedras, fotos y pesos calculados. |

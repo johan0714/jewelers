@@ -32,10 +32,12 @@ from app.models import (
     new_uuid,
 )
 from app.schemas.dto import (
+    AdminResetPasswordIn,
     ArchiveIn,
     AuditLogOut,
     CatalogBundleOut,
     CategoryOut,
+    ChangePasswordIn,
     DeviceOut,
     InventoryListOut,
     JewelryItemCreateIn,
@@ -168,6 +170,36 @@ def get_me(auth: AuthContext = Depends(get_current_auth)) -> dict[str, object]:
         "device": DeviceOut.model_validate(auth.device),
         "server_time": utc_now(),
     }
+
+
+@api_router.post("/auth/change-password")
+def change_own_password(
+    body: ChangePasswordIn,
+    auth: AuthContext = Depends(get_current_auth),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    if not verify_password(body.current_password, auth.user.password_hash):
+        raise ApiError(401, "INVALID_CURRENT_PASSWORD", "La contraseña actual es incorrecta.")
+    if body.new_password == body.current_password:
+        raise ApiError(422, "SAME_PASSWORD", "La nueva contraseña debe ser distinta a la actual.")
+
+    auth.user.password_hash = hash_password(body.new_password)
+    auth.user.updated_at = utc_now()
+    record_audit(
+        db,
+        entity_type="user",
+        entity_id=auth.user.id,
+        action="CHANGE_PASSWORD",
+        field_name="password_hash",
+        old_value="***",
+        new_value="***",
+        user_id=auth.user.id,
+        device_id=auth.device.id,
+        operation_id=None,
+        sync_result="DIRECT",
+    )
+    db.commit()
+    return {"status": "ok", "message": "Contraseña actualizada correctamente."}
 
 
 @api_router.get("/devices", response_model=list[DeviceOut])
@@ -329,6 +361,36 @@ def update_user(
     db.commit()
     db.refresh(user)
     return UserOut.model_validate(user)
+
+
+@api_router.post("/users/{user_id}/reset-password")
+def admin_reset_user_password(
+    user_id: str,
+    body: AdminResetPasswordIn,
+    auth: AuthContext = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    user = db.get(User, user_id)
+    if user is None:
+        raise ApiError(404, "USER_NOT_FOUND", "Usuario no encontrado.")
+
+    user.password_hash = hash_password(body.new_password)
+    user.updated_at = utc_now()
+    record_audit(
+        db,
+        entity_type="user",
+        entity_id=user.id,
+        action="RESET_PASSWORD",
+        field_name="password_hash",
+        old_value="***",
+        new_value="***",
+        user_id=auth.user.id,
+        device_id=auth.device.id,
+        operation_id=None,
+        sync_result="DIRECT",
+    )
+    db.commit()
+    return {"status": "ok", "message": f"Contraseña de '{user.username}' restablecida correctamente."}
 
 
 # ------------------------- CATALOGS -------------------------

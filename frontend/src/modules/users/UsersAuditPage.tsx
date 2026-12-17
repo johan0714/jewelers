@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { History, UserPlus, Users } from 'lucide-react';
+import { History, KeyRound, UserPlus, Users, X } from 'lucide-react';
 import { useAppContext } from '../../app/AppContext';
 import { Button, FieldLabel, Surface } from '../../components/ui/Primitives';
 import { useToast } from '../../components/ui/ToastContext';
 import {
+  apiAdminResetUserPassword,
   apiCreateUser,
   apiListAudit,
   apiListUsers,
@@ -26,6 +27,12 @@ export function UsersAuditPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('EMPLOYEE');
+
+  // Admin reset password modal state
+  const [resetTarget, setResetTarget] = useState<AuthUserInfo | null>(null);
+  const [resetPass, setResetPass] = useState('');
+  const [resetConfirm, setResetConfirm] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
 
   async function loadData() {
     if (!authSession || authSession.user.role !== 'ADMIN') return;
@@ -92,6 +99,33 @@ export function UsersAuditPage() {
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo actualizar el usuario.');
+    }
+  }
+
+  async function handleAdminResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!authSession || !resetTarget) return;
+    setError(null);
+    if (resetPass.length < 8) {
+      setError('La nueva contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+    if (resetPass !== resetConfirm) {
+      setError('Las contraseñas no coinciden.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const res = await apiAdminResetUserPassword(authSession, resetTarget.id, resetPass);
+      setResetTarget(null);
+      setResetPass('');
+      setResetConfirm('');
+      notify({ tone: 'success', title: res.message });
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo restablecer la contraseña.');
+    } finally {
+      setResetBusy(false);
     }
   }
 
@@ -184,7 +218,7 @@ export function UsersAuditPage() {
                 <th className="py-2.5 pr-3">Usuario</th>
                 <th className="py-2.5 px-3">Nombre</th>
                 <th className="py-2.5 px-3">Rol</th>
-                <th className="py-2.5 pl-3 text-right">Estado</th>
+                <th className="py-2.5 pl-3 text-right">Estado y Clave</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F4F1EA]">
@@ -206,17 +240,32 @@ export function UsersAuditPage() {
                     </select>
                   </td>
                   <td className="py-3 pl-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => void handleRoleOrToggle(u, { is_active: !u.is_active })}
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
-                        u.is_active
-                          ? 'bg-[#EDF4F0] text-[#477A65] border-[#C9DED3]'
-                          : 'bg-[#F1EFE9] text-[#8C8981] border-[#DDD8CC]'
-                      }`}
-                    >
-                      {u.is_active ? 'Activo' : 'Inactivo'}
-                    </button>
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetTarget(u);
+                          setResetPass('');
+                          setResetConfirm('');
+                          setError(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0D5] bg-white px-2.5 py-1 text-[11px] font-medium text-[#5E5B54] hover:border-[#B49A62] hover:text-[#252522] cursor-pointer"
+                      >
+                        <KeyRound className="h-3 w-3 text-[#B49A62]" />
+                        Clave
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRoleOrToggle(u, { is_active: !u.is_active })}
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                          u.is_active
+                            ? 'bg-[#EDF4F0] text-[#477A65] border-[#C9DED3]'
+                            : 'bg-[#F1EFE9] text-[#8C8981] border-[#DDD8CC]'
+                        }`}
+                      >
+                        {u.is_active ? 'Activo' : 'Inactivo'}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -281,6 +330,68 @@ export function UsersAuditPage() {
           </table>
         </div>
       </Surface>
+
+      {resetTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#252522]/45 backdrop-blur-[2px] p-4"
+        >
+          <form
+            onSubmit={(e) => void handleAdminResetPassword(e)}
+            className="animate-jc-in w-full max-w-md rounded-xl border border-[#E5E0D5] bg-white p-6 shadow-[0_20px_50px_-12px_rgba(37,37,34,0.28)] space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-xl font-semibold text-[#252522]">
+                  Restablecer contraseña
+                </h3>
+                <p className="text-xs text-[#8C8981] mt-0.5">
+                  Usuario: <strong className="font-mono text-[#252522]">{resetTarget.username}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                aria-label="Cerrar"
+                className="p-1 text-[#8C8981] hover:text-[#252522]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <FieldLabel required>Nueva contraseña (mín. 8 caracteres)</FieldLabel>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={resetPass}
+                onChange={(e) => setResetPass(e.target.value)}
+                className="jc-input"
+              />
+            </div>
+            <div>
+              <FieldLabel required>Confirmar nueva contraseña</FieldLabel>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={resetConfirm}
+                onChange={(e) => setResetConfirm(e.target.value)}
+                className="jc-input"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#EFECE4]">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setResetTarget(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" size="sm" loading={resetBusy}>
+                Guardar nueva clave
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

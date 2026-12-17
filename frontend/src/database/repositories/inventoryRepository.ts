@@ -504,12 +504,22 @@ export async function searchInventory(
     items = items.filter((i) => i.gross_weight_g <= filters.maxWeightG!);
   }
 
-  // Batch fetch child tables once (no Blobs loaded here!)
-  const [allMaterials, allStones, allPhotos] = await Promise.all([
-    database.jewelry_materials.toArray(),
-    database.jewelry_stones.toArray(),
-    database.jewelry_photos.toArray(),
-  ]);
+  // Fetch child tables efficiently: use indexed anyOf when candidate set is small, else single batch scan
+  const matchedIds = items.map((i) => i.id);
+  const [allMaterials, allStones, allPhotos] =
+    matchedIds.length === 0
+      ? [[], [], []]
+      : matchedIds.length <= 250
+        ? await Promise.all([
+            database.jewelry_materials.where('jewelry_item_id').anyOf(matchedIds).toArray(),
+            database.jewelry_stones.where('jewelry_item_id').anyOf(matchedIds).toArray(),
+            database.jewelry_photos.where('jewelry_item_id').anyOf(matchedIds).toArray(),
+          ])
+        : await Promise.all([
+            database.jewelry_materials.toArray(),
+            database.jewelry_stones.toArray(),
+            database.jewelry_photos.toArray(),
+          ]);
 
   const materialsByItem = new Map<string, JewelryMaterial[]>();
   for (const m of allMaterials) {

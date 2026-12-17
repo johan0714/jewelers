@@ -181,6 +181,47 @@ def test_user_role_management_and_last_admin_protection(test_env):
     assert r_patch.json()["role"] == "READ_ONLY"
     assert r_patch.json()["is_active"] is False
 
+    # Own password change: reject wrong current password, accept valid change
+    r_bad_pw = client.post(
+        "/api/auth/change-password",
+        headers=admin_headers,
+        json={"current_password": "WrongPassword!", "new_password": "NewAdminPassword99!"},
+    )
+    assert r_bad_pw.status_code == 401
+
+    r_ok_pw = client.post(
+        "/api/auth/change-password",
+        headers=admin_headers,
+        json={"current_password": "AdminPass123!", "new_password": "NewAdminPassword99!"},
+    )
+    assert r_ok_pw.status_code == 200
+
+    # Login with new password works; old password fails
+    _, new_admin_headers = _login(client, "admin", "NewAdminPassword99!", "Windows-Admin-2")
+    r_old_fail = client.post(
+        "/api/auth/login",
+        json={"username": "admin", "password": "AdminPass123!", "device_name": "OldLogin"},
+    )
+    assert r_old_fail.status_code == 401
+
+    # Admin resets employee password; employee cannot reset passwords
+    _, emp_headers = _login(client, "vendedor", "EmpPass123!", "Android-Emp")
+    assert (
+        client.post(
+            f"/api/users/{admin_data['user']['id']}/reset-password",
+            headers=emp_headers,
+            json={"new_password": "HackedPass123!"},
+        ).status_code
+        == 403
+    )
+
+    r_reset = client.post(
+        f"/api/users/{uid}/reset-password",
+        headers=new_admin_headers,
+        json={"new_password": "ResetPass2026!"},
+    )
+    assert r_reset.status_code == 200
+
 
 def test_encrypted_backups_30_day_retention_and_proven_restore(test_env, tmp_path: Path):
     client = test_env["client"]

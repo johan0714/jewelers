@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Database,
   HardDrive,
+  KeyRound,
   LogIn,
   LogOut,
   RefreshCw,
@@ -21,6 +22,7 @@ import {
 } from '../../database/repositories/photoRepository';
 import {
   apiAuthorizeDevice,
+  apiChangeOwnPassword,
   apiListDevices,
   apiLogin,
   apiRevokeDevice,
@@ -66,6 +68,14 @@ export function OutboxStatusPage() {
 
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [deviceToRevoke, setDeviceToRevoke] = useState<DeviceInfo | null>(null);
+
+  // Change own password form
+  const [showChangePass, setShowChangePass] = useState(false);
+  const [currentPass, setCurrentPass] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [confirmPass, setConfirmPass] = useState('');
+  const [passError, setPassError] = useState<string | null>(null);
+  const [passBusy, setPassBusy] = useState(false);
 
   async function reloadLocal() {
     setLoading(true);
@@ -158,6 +168,33 @@ export function OutboxStatusPage() {
       title: 'Caché local optimizada',
       description: `${res.prunedCount} foto(s) sincronizada(s) liberaron ${formatBytes(res.freedBytes)}. Las fotos pendientes permanecen intactas.`,
     });
+  }
+
+  async function handleChangeOwnPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!authSession) return;
+    setPassError(null);
+    if (newPass.length < 8) {
+      setPassError('La nueva contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+    if (newPass !== confirmPass) {
+      setPassError('La confirmación no coincide con la nueva contraseña.');
+      return;
+    }
+    setPassBusy(true);
+    try {
+      const res = await apiChangeOwnPassword(authSession, currentPass, newPass);
+      setCurrentPass('');
+      setNewPass('');
+      setConfirmPass('');
+      setShowChangePass(false);
+      notify({ tone: 'success', title: res.message });
+    } catch (err) {
+      setPassError(err instanceof Error ? err.message : 'No se pudo cambiar la contraseña.');
+    } finally {
+      setPassBusy(false);
+    }
   }
 
   return (
@@ -267,29 +304,110 @@ export function OutboxStatusPage() {
             </Button>
           </form>
         ) : (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-[#477A65]" />
-                <h3 className="font-display text-xl font-semibold text-[#252522]">
-                  {authSession.user.full_name} ({authSession.user.role})
-                </h3>
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#477A65]" />
+                  <h3 className="font-display text-xl font-semibold text-[#252522]">
+                    {authSession.user.full_name} ({authSession.user.role})
+                  </h3>
+                </div>
+                <p className="text-xs text-[#8C8981]">
+                  Servidor: <strong className="font-mono text-[#252522]">{authSession.api_base_url}</strong> · Dispositivo:{' '}
+                  <strong className="text-[#252522]">{authSession.device.device_name}</strong> · Sesión offline válida hasta:{' '}
+                  {formatDateTime(authSession.offline_session_expires_at)}
+                </p>
               </div>
-              <p className="text-xs text-[#8C8981]">
-                Servidor: <strong className="font-mono text-[#252522]">{authSession.api_base_url}</strong> · Dispositivo:{' '}
-                <strong className="text-[#252522]">{authSession.device.device_name}</strong> · Sesión offline válida hasta:{' '}
-                {formatDateTime(authSession.offline_session_expires_at)}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {!authSession.device_revoked && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setShowChangePass((v) => !v);
+                      setPassError(null);
+                    }}
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-[#B49A62]" />
+                    Cambiar contraseña
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setLogoutModalOpen(true)}
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Desvincular sesión
+                </Button>
+              </div>
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setLogoutModalOpen(true)}
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Desvincular sesión
-            </Button>
+
+            {showChangePass && (
+              <form
+                onSubmit={(e) => void handleChangeOwnPassword(e)}
+                className="animate-jc-in pt-4 border-t border-[#EFECE4] space-y-3"
+              >
+                <p className="text-xs font-semibold text-[#252522]">
+                  Cambiar mi contraseña de acceso
+                </p>
+                {passError && (
+                  <div className="rounded-lg border border-[#E8C5C2] bg-[#FBF1F0] px-3 py-2 text-xs text-[#B85C55]">
+                    {passError}
+                  </div>
+                )}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <FieldLabel required>Contraseña actual</FieldLabel>
+                    <input
+                      type="password"
+                      required
+                      value={currentPass}
+                      onChange={(e) => setCurrentPass(e.target.value)}
+                      className="jc-input"
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel required>Nueva contraseña (mín. 8)</FieldLabel>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      value={newPass}
+                      onChange={(e) => setNewPass(e.target.value)}
+                      className="jc-input"
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel required>Confirmar nueva contraseña</FieldLabel>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      value={confirmPass}
+                      onChange={(e) => setConfirmPass(e.target.value)}
+                      className="jc-input"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowChangePass(false)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button type="submit" variant="primary" size="sm" loading={passBusy}>
+                    Actualizar contraseña
+                  </Button>
+                </div>
+              </form>
+            )}
           </div>
         )}
       </Surface>

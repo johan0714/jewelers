@@ -407,6 +407,32 @@ export async function apiPatchUser(
   return parseResponse<AuthUserInfo>(resp);
 }
 
+export async function apiChangeOwnPassword(
+  session: AuthSession,
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ status: string; message: string }> {
+  const resp = await fetch(`${session.api_base_url}/api/auth/change-password`, {
+    method: 'POST',
+    headers: { ...authHeaders(session), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  return parseResponse<{ status: string; message: string }>(resp);
+}
+
+export async function apiAdminResetUserPassword(
+  session: AuthSession,
+  userId: string,
+  newPassword: string,
+): Promise<{ status: string; message: string }> {
+  const resp = await fetch(`${session.api_base_url}/api/users/${userId}/reset-password`, {
+    method: 'POST',
+    headers: { ...authHeaders(session), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ new_password: newPassword }),
+  });
+  return parseResponse<{ status: string; message: string }>(resp);
+}
+
 export interface ServerAuditEntry {
   id: string;
   entity_type: string;
