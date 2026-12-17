@@ -37,6 +37,7 @@ htmlcov/
 *.sql.enc
 local_storage/
 external_backups/
+backup_config.json
 minio_data/
 
 # OS & Editors

@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     backup_encryption_key: str = ""
     backup_retention_days: int = 30
     backup_local_target_dir: str = "./external_backups"
+    backup_config_file: str = "./backup_config.json"
     backup_alert_webhook_url: str = ""
 
     @property

@@ -3,11 +3,13 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import tarfile
 import tempfile
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -375,3 +377,230 @@ def verify_full_restore(
         "verified_photo_hashes": verified_hashes,
         "duration_ms": round((time.perf_counter() - start) * 1000, 1),
     }
+
+
+def _detect_suggested_backup_dirs(default_dir: str) -> list[dict[str, str]]:
+    """Detects common local/cloud-synced folders on the host machine for 1-click admin selection."""
+    suggestions: list[dict[str, str]] = []
+    seen: set[str] = set()
+
+    def _add(label: str, path: Path, kind: str) -> None:
+        resolved = str(path.resolve())
+        norm = resolved.lower()
+        if norm in seen:
+            return
+        seen.add(norm)
+        suggestions.append({"label": label, "path": resolved, "kind": kind})
+
+    home = Path.home()
+    cloud_candidates = [
+        ("OneDrive (nube automática)", home / "OneDrive", "cloud"),
+        ("Google Drive (nube automática)", home / "Google Drive", "cloud"),
+        ("Google Drive — Mi unidad", Path("G:/Mi unidad"), "cloud"),
+        ("Google Drive — My Drive", Path("G:/My Drive"), "cloud"),
+        ("Dropbox (nube automática)", home / "Dropbox", "cloud"),
+    ]
+    for label, parent, kind in cloud_candidates:
+        if parent.is_dir():
+            _add(label, parent / "Respaldos_Joyeria_Central", kind)
+
+    docs_dir = home / "Documents"
+    if docs_dir.is_dir():
+        _add("Documentos del equipo", docs_dir / "Respaldos_Joyeria_Central", "local")
+
+    desktop_dir = home / "Desktop"
+    if desktop_dir.is_dir():
+        _add("Escritorio", desktop_dir / "Respaldos_Joyeria_Central", "local")
+
+    _add("Carpeta por defecto del programa", Path(default_dir), "default")
+    return suggestions
+
+
+def _probe_directory_health(target_dir: Path) -> dict[str, Any]:
+    exists = target_dir.exists()
+    writable = False
+    error_message: str | None = None
+    disk_free_bytes: int | None = None
+    disk_total_bytes: int | None = None
+
+    try:
+        probe_parent = target_dir if exists else target_dir.parent
+        while not probe_parent.exists() and probe_parent != probe_parent.parent:
+            probe_parent = probe_parent.parent
+        if probe_parent.exists():
+            usage = shutil.disk_usage(probe_parent)
+            disk_free_bytes = usage.free
+            disk_total_bytes = usage.total
+    except Exception:
+        pass
+
+    if exists and target_dir.is_dir():
+        probe_file = target_dir / f".joyeria_write_probe_{uuid.uuid4().hex}"
+        try:
+            probe_file.write_text("ok", encoding="utf-8")
+            probe_file.unlink(missing_ok=True)
+            writable = True
+        except Exception as exc:
+            error_message = f"Sin permisos de escritura en la carpeta: {exc}"
+    elif exists and not target_dir.is_dir():
+        error_message = "La ruta indicada corresponde a un archivo, no a una carpeta."
+    else:
+        # Check if parent exists so creating it is likely possible
+        writable = False
+        error_message = "La carpeta aún no existe; se creará automáticamente al guardar o ejecutar un respaldo."
+
+    return {
+        "exists": exists,
+        "writable": writable,
+        "error": error_message,
+        "disk_free_bytes": disk_free_bytes,
+        "disk_total_bytes": disk_total_bytes,
+    }
+
+
+def load_effective_backup_config(settings: Any) -> dict[str, Any]:
+    """Loads persisted admin backup folder & retention settings, falling back to environment defaults."""
+    target_dir_str = settings.backup_local_target_dir
+    retention_days = int(settings.backup_retention_days)
+    updated_at: str | None = None
+    source = "env"
+
+    cfg_path = Path(settings.backup_config_file)
+    if cfg_path.is_file():
+        try:
+            raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                if isinstance(raw.get("target_dir"), str) and raw["target_dir"].strip():
+                    target_dir_str = raw["target_dir"].strip()
+                    source = "ui_config"
+                if isinstance(raw.get("retention_days"), int) and 1 <= raw["retention_days"] <= 3650:
+                    retention_days = raw["retention_days"]
+                if isinstance(raw.get("updated_at"), str):
+                    updated_at = raw["updated_at"]
+        except Exception:
+            pass
+
+    resolved_path = Path(target_dir_str).expanduser().resolve()
+    health = _probe_directory_health(resolved_path)
+    encryption_configured = bool(
+        settings.backup_encryption_key and not str(settings.backup_encryption_key).startswith("CHANGE_ME")
+    )
+
+    return {
+        "target_dir": str(resolved_path),
+        "retention_days": retention_days,
+        "source": source,
+        "updated_at": updated_at,
+        "encryption_configured": encryption_configured,
+        "database_dialect": "postgresql" if str(settings.database_url).startswith("postgresql") else "sqlite",
+        "directory_health": health,
+        "suggested_dirs": _detect_suggested_backup_dirs(settings.backup_local_target_dir),
+    }
+
+
+def save_backup_config(settings: Any, *, target_dir: str, retention_days: int) -> dict[str, Any]:
+    """Validates write access to target_dir and persists backup settings for both UI and daily scheduled task."""
+    cleaned = target_dir.strip()
+    if not cleaned:
+        raise ValueError("La ruta de la carpeta de respaldo no puede estar vacía.")
+    if retention_days < 1 or retention_days > 3650:
+        raise ValueError("Los días de retención deben estar entre 1 y 3650.")
+
+    resolved = Path(cleaned).expanduser().resolve()
+    if resolved.exists() and not resolved.is_dir():
+        raise ValueError("La ruta seleccionada es un archivo, no una carpeta.")
+
+    try:
+        resolved.mkdir(parents=True, exist_ok=True)
+        probe_file = resolved / f".joyeria_write_probe_{uuid.uuid4().hex}"
+        probe_file.write_text("ok", encoding="utf-8")
+        probe_file.unlink(missing_ok=True)
+    except Exception as exc:
+        raise ValueError(f"No se puede crear o escribir en la carpeta '{resolved}': {exc}") from exc
+
+    cfg_path = Path(settings.backup_config_file)
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "target_dir": str(resolved),
+        "retention_days": int(retention_days),
+        "updated_at": utc_now().isoformat(),
+    }
+    tmp_path = cfg_path.with_suffix(".tmp")
+    tmp_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp_path.replace(cfg_path)
+
+    return load_effective_backup_config(settings)
+
+
+def list_backup_history(target_dir: Path) -> dict[str, Any]:
+    """Lists recent encrypted database and photo backup manifests plus the latest log events."""
+    def _load_metas(subdir: Path) -> list[dict[str, Any]]:
+        if not subdir.is_dir():
+            return []
+        entries: list[dict[str, Any]] = []
+        for meta_path in subdir.glob("*.meta.json"):
+            try:
+                data = json.loads(meta_path.read_text(encoding="utf-8"))
+                enc_file = subdir / str(data.get("encrypted_filename", ""))
+                data["file_present"] = enc_file.is_file()
+                data["meta_filename"] = meta_path.name
+                entries.append(data)
+            except Exception:
+                continue
+        entries.sort(key=lambda item: str(item.get("created_at", "")), reverse=True)
+        return entries[:30]
+
+    recent_events: list[dict[str, Any]] = []
+    log_path = target_dir / "backup_results.jsonl"
+    if log_path.is_file():
+        try:
+            lines = [ln.strip() for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            for ln in reversed(lines[-25:]):
+                try:
+                    recent_events.append(json.loads(ln))
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+    return {
+        "database_backups": _load_metas(target_dir / "database"),
+        "photos_backups": _load_metas(target_dir / "photos"),
+        "recent_events": recent_events,
+    }
+
+
+def verify_latest_backup_set(
+    *,
+    target_dir: Path,
+    encryption_key_b64: str,
+    postgres_restore_url: str | None = None,
+) -> dict[str, Any]:
+    """Finds the latest encrypted DB + photos backup pair in target_dir and verifies full restoration."""
+    db_metas = sorted((target_dir / "database").glob("*.meta.json"), reverse=True) if (target_dir / "database").is_dir() else []
+    photo_metas = sorted((target_dir / "photos").glob("*.meta.json"), reverse=True) if (target_dir / "photos").is_dir() else []
+
+    if not db_metas or not photo_metas:
+        raise ValueError("Aún no existen respaldos completos (base de datos y fotografías) en la carpeta configurada.")
+
+    latest_db_meta = db_metas[0]
+    latest_photos_meta = photo_metas[0]
+    with tempfile.TemporaryDirectory(prefix="joyeria_restore_verify_") as tmp_dir:
+        result = verify_full_restore(
+            db_meta_path=latest_db_meta,
+            photos_meta_path=latest_photos_meta,
+            encryption_key_b64=encryption_key_b64,
+            restore_work_dir=Path(tmp_dir),
+            postgres_restore_url=postgres_restore_url,
+        )
+
+    event = {
+        "type": "restore_verification",
+        "created_at": result["verified_at"],
+        "status": "SUCCESS",
+        "db_backup": latest_db_meta.name,
+        "photos_backup": latest_photos_meta.name,
+        **result,
+    }
+    append_backup_log(target_dir, event)
+    return event

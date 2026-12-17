@@ -461,3 +461,127 @@ export async function apiListAudit(
   });
   return parseResponse<ServerAuditEntry[]>(resp);
 }
+
+export interface BackupSuggestedDir {
+  label: string;
+  path: string;
+  kind: 'cloud' | 'local' | 'default' | string;
+}
+
+export interface BackupDirectoryHealth {
+  exists: boolean;
+  writable: boolean;
+  error: string | null;
+  disk_free_bytes: number | null;
+  disk_total_bytes: number | null;
+}
+
+export interface BackupEffectiveConfig {
+  target_dir: string;
+  retention_days: number;
+  source: 'env' | 'ui_config' | string;
+  updated_at: string | null;
+  encryption_configured: boolean;
+  database_dialect: 'sqlite' | 'postgresql' | string;
+  directory_health: BackupDirectoryHealth;
+  suggested_dirs: BackupSuggestedDir[];
+}
+
+export interface BackupManifestEntry {
+  type: 'database_backup' | 'photos_backup' | string;
+  dialect?: string;
+  created_at: string;
+  encrypted_filename: string;
+  meta_filename?: string;
+  plaintext_bytes: number;
+  encrypted_bytes: number;
+  photo_records?: number;
+  objects_archived?: number;
+  cipher: string;
+  retention_days: number;
+  duration_ms: number;
+  status: string;
+  file_present?: boolean;
+}
+
+export interface BackupLogEvent {
+  type: string;
+  created_at: string;
+  status: string;
+  error?: string;
+  encrypted_filename?: string;
+  restored_items_count?: number;
+  restored_photos_count?: number;
+  verified_photo_hashes?: number;
+  duration_ms?: number;
+}
+
+export interface BackupHistoryPayload {
+  database_backups: BackupManifestEntry[];
+  photos_backups: BackupManifestEntry[];
+  recent_events: BackupLogEvent[];
+}
+
+export interface BackupStatusResponse {
+  config: BackupEffectiveConfig;
+  history: BackupHistoryPayload;
+}
+
+export interface BackupRunResponse {
+  database: BackupManifestEntry;
+  photos: BackupManifestEntry;
+  config: BackupEffectiveConfig;
+  history: BackupHistoryPayload;
+}
+
+export interface BackupVerifyResponse {
+  verification: {
+    verified: boolean;
+    verified_at: string;
+    restored_items_count: number;
+    restored_categories_count: number;
+    restored_audit_count: number;
+    restored_photos_count: number;
+    verified_photo_hashes: number;
+    duration_ms: number;
+    db_backup: string;
+    photos_backup: string;
+  };
+  history: BackupHistoryPayload;
+}
+
+export async function apiGetBackupStatus(session: AuthSession): Promise<BackupStatusResponse> {
+  const resp = await fetch(`${session.api_base_url}/api/backups/status`, {
+    method: 'GET',
+    headers: authHeaders(session),
+  });
+  return parseResponse<BackupStatusResponse>(resp);
+}
+
+export async function apiUpdateBackupConfig(
+  session: AuthSession,
+  payload: { target_dir: string; retention_days: number },
+): Promise<BackupStatusResponse> {
+  const resp = await fetch(`${session.api_base_url}/api/backups/config`, {
+    method: 'PUT',
+    headers: { ...authHeaders(session), 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<BackupStatusResponse>(resp);
+}
+
+export async function apiRunBackupNow(session: AuthSession): Promise<BackupRunResponse> {
+  const resp = await fetch(`${session.api_base_url}/api/backups/run`, {
+    method: 'POST',
+    headers: authHeaders(session),
+  });
+  return parseResponse<BackupRunResponse>(resp);
+}
+
+export async function apiVerifyLatestBackup(session: AuthSession): Promise<BackupVerifyResponse> {
+  const resp = await fetch(`${session.api_base_url}/api/backups/verify-latest`, {
+    method: 'POST',
+    headers: authHeaders(session),
+  });
+  return parseResponse<BackupVerifyResponse>(resp);
+}

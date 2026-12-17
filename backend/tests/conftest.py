@@ -28,6 +28,10 @@ def test_env(tmp_path: Path):
     os.environ["DATABASE_URL"] = db_url
     os.environ["BOOTSTRAP_ADMIN_USERNAME"] = ""
     os.environ["BOOTSTRAP_ADMIN_PASSWORD"] = ""
+    os.environ["BACKUP_LOCAL_TARGET_DIR"] = str(tmp_path / "external_backups")
+    os.environ["BACKUP_CONFIG_FILE"] = str(tmp_path / "backup_config.json")
+    from app.backups.backup_manager import generate_backup_key_b64
+    os.environ["BACKUP_ENCRYPTION_KEY"] = generate_backup_key_b64()
     from app.core.config import get_settings
     get_settings.cache_clear()
 

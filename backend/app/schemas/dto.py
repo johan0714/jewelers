@@ -336,3 +336,8 @@ class AuditLogOut(BaseModel):
     sync_result: str
     client_timestamp: datetime | None
     server_timestamp: datetime
+
+
+class BackupConfigUpdateIn(BaseModel):
+    target_dir: str = Field(min_length=1, max_length=500)
+    retention_days: int = Field(default=30, ge=1, le=3650)

@@ -335,3 +335,99 @@ def test_encrypted_backups_30_day_retention_and_proven_restore(test_env, tmp_pat
     assert restore_result["restored_photos_count"] == 1
     assert restore_result["verified_photo_hashes"] == 1
     assert restore_result["restored_audit_count"] >= 3
+
+
+def test_backup_api_config_run_and_restore_verification(test_env, tmp_path: Path):
+    """Verifies ADMIN-only backup folder configuration, immediate encrypted execution, restore proof, and audit."""
+    client = test_env["client"]
+    _, admin_headers = _login(client, "admin", "AdminPass123!", "Windows-Admin")
+    _, emp_headers = _login(client, "vendedor", "EmpPass123!", "Android-Emp")
+
+    # EMPLOYEE must be forbidden from viewing or changing backup settings
+    assert client.get("/api/backups/status", headers=emp_headers).status_code == 403
+    assert (
+        client.put(
+            "/api/backups/config",
+            headers=emp_headers,
+            json={"target_dir": str(tmp_path / "emp_try"), "retention_days": 30},
+        ).status_code
+        == 403
+    )
+
+    # Create a sample jewelry item so restore verification checks real records
+    r_item = client.post(
+        "/api/inventory",
+        headers=admin_headers,
+        json={
+            "code": "BK-API-001",
+            "category_id": SEED_IDS["CAT_ANILLO"],
+            "gross_weight_g": 4.2,
+            "ring_size": 7,
+            "ring_size_system": "US",
+            "materials": [
+                {
+                    "material_id": SEED_IDS["MAT_ORO"],
+                    "purity_id": SEED_IDS["PUR_ORO_18K"],
+                    "finish_id": SEED_IDS["FIN_ORO_AMARILLO"],
+                    "net_metal_weight_g": 4.2,
+                }
+            ],
+        },
+    )
+    assert r_item.status_code == 201
+
+    # 1. Status endpoint returns effective config and suggested dirs without exposing encryption key
+    r_status = client.get("/api/backups/status", headers=admin_headers)
+    assert r_status.status_code == 200
+    status_body = r_status.json()
+    assert status_body["config"]["encryption_configured"] is True
+    assert "backup_encryption_key" not in status_body["config"]
+
+    # 2. Configure custom backup folder (e.g., simulated OneDrive/USB directory)
+    custom_dir = tmp_path / "OneDrive_Simulado" / "Respaldos_Joyeria"
+    r_cfg = client.put(
+        "/api/backups/config",
+        headers=admin_headers,
+        json={"target_dir": str(custom_dir), "retention_days": 45},
+    )
+    assert r_cfg.status_code == 200
+    cfg_body = r_cfg.json()["config"]
+    assert Path(cfg_body["target_dir"]).resolve() == custom_dir.resolve()
+    assert cfg_body["retention_days"] == 45
+    assert cfg_body["directory_health"]["writable"] is True
+    assert custom_dir.is_dir()
+
+    # Reject a path pointing to an existing regular file
+    not_a_dir = tmp_path / "archivo_plano.txt"
+    not_a_dir.write_text("bloqueo", encoding="utf-8")
+    r_bad_cfg = client.put(
+        "/api/backups/config",
+        headers=admin_headers,
+        json={"target_dir": str(not_a_dir), "retention_days": 30},
+    )
+    assert r_bad_cfg.status_code == 400
+
+    # 3. Trigger immediate encrypted DB + independent photos backup via API
+    r_run = client.post("/api/backups/run", headers=admin_headers)
+    assert r_run.status_code == 200
+    run_body = r_run.json()
+    assert run_body["database"]["status"] == "SUCCESS"
+    assert run_body["photos"]["status"] == "SUCCESS"
+    assert len(run_body["history"]["database_backups"]) == 1
+    assert len(run_body["history"]["photos_backups"]) == 1
+    assert (custom_dir / "database" / run_body["database"]["encrypted_filename"]).is_file()
+    assert (custom_dir / "photos" / run_body["photos"]["encrypted_filename"]).is_file()
+
+    # 4. Verify restore of latest encrypted backup pair via API
+    r_verify = client.post("/api/backups/verify-latest", headers=admin_headers)
+    assert r_verify.status_code == 200
+    ver = r_verify.json()["verification"]
+    assert ver["verified"] is True
+    assert ver["restored_items_count"] == 1
+
+    # 5. Confirm append-only audit trail recorded config, run, and restore verification
+    audit_entries = client.get("/api/audit?limit=50", headers=admin_headers).json()
+    actions = {entry["action"] for entry in audit_entries}
+    assert "UPDATE_BACKUP_CONFIG" in actions
+    assert "RUN_BACKUP" in actions
+    assert "VERIFY_BACKUP_RESTORE" in actions

@@ -12,6 +12,7 @@ import { OutboxStatusPage } from '../modules/sync/OutboxStatusPage';
 import { ImportPage } from '../modules/import/ImportPage';
 import { ReportsPage } from '../modules/reports/ReportsPage';
 import { UsersAuditPage } from '../modules/users/UsersAuditPage';
+import { BackupsPage } from '../modules/backups/BackupsPage';
 
 function AppRoutes() {
   const { ready, error } = useAppContext();
@@ -49,6 +50,7 @@ function AppRoutes() {
         <Route path="/informes" element={<ReportsPage />} />
         <Route path="/importar" element={<ImportPage />} />
         <Route path="/usuarios" element={<UsersAuditPage />} />
+        <Route path="/respaldos" element={<BackupsPage />} />
         <Route path="/sincronizacion" element={<OutboxStatusPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

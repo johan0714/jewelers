@@ -12,6 +12,7 @@ Implementado en [`backend/app/backups/backup_manager.py`](../backend/app/backups
 - **Formato:** `pg_dump --format=custom --no-owner` (permite restauración selectiva y verificación de integridad).
 - **Cifrado autenticado:** **AES-256-GCM** con nonce único por respaldo y llave de 32 bytes suministrada exclusivamente por variable de entorno `BACKUP_ENCRYPTION_KEY` (jamás almacenada en el repositorio).
 - **Destino externo:** los respaldos cifrados (`.dump.enc` + `.meta.json` con SHA-256) deben sincronizarse/almacenarse en un bucket o servidor externo independiente del entorno principal.
+- **Configuración desde la interfaz (`ADMIN`):** en la sección **Respaldos** (`/respaldos`) el administrador puede elegir o cambiar la carpeta destino (con detección rápida de OneDrive, Google Drive, Dropbox o disco local/USB), ajustar los días de retención, ejecutar un respaldo inmediato y comprobar la restauración sin editar archivos manualmente. La configuración se persiste en `backend/backup_config.json` (excluido de Git) y es leída automáticamente tanto por la API como por `infrastructure/backups/run_daily_backup.py`.
 - **Retención:** **30 días** rotativos aplicados automáticamente por `enforce_retention()`.
 - **Registro y alertas:** cada ejecución añade una entrada estructurada a `backup_results.jsonl`; ante cualquier error se dispara alerta automática hacia `BACKUP_ALERT_WEBHOOK_URL`.
 

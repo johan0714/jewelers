@@ -1,5 +1,6 @@
 from datetime import datetime
 import json
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
@@ -13,6 +14,14 @@ from app.auth.security import (
     hash_password,
     require_roles,
     verify_password,
+)
+from app.backups.backup_manager import (
+    create_database_backup,
+    create_independent_photos_backup,
+    list_backup_history,
+    load_effective_backup_config,
+    save_backup_config,
+    verify_latest_backup_set,
 )
 from app.core.config import get_settings
 from app.core.database import get_db, utc_now
@@ -35,6 +44,7 @@ from app.schemas.dto import (
     AdminResetPasswordIn,
     ArchiveIn,
     AuditLogOut,
+    BackupConfigUpdateIn,
     CatalogBundleOut,
     CategoryOut,
     ChangePasswordIn,
@@ -754,3 +764,189 @@ def report_export_xlsx_endpoint(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ------------------------- BACKUPS CONFIGURATION & EXECUTION (ADMIN ONLY) -------------------------
+
+BACKUP_SYSTEM_ENTITY_ID = "00000000-0000-0000-0000-000000000001"
+
+
+@api_router.get("/backups/status")
+def backup_status_endpoint(
+    _auth: AuthContext = Depends(require_roles("ADMIN")),
+) -> dict[str, Any]:
+    settings = get_settings()
+    config = load_effective_backup_config(settings)
+    history = list_backup_history(Path(config["target_dir"]))
+    return {
+        "config": config,
+        "history": history,
+    }
+
+
+@api_router.put("/backups/config")
+def backup_update_config_endpoint(
+    payload: BackupConfigUpdateIn,
+    auth: AuthContext = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    settings = get_settings()
+    previous = load_effective_backup_config(settings)
+    try:
+        updated = save_backup_config(
+            settings,
+            target_dir=payload.target_dir,
+            retention_days=payload.retention_days,
+        )
+    except ValueError as exc:
+        raise ApiError(400, "INVALID_BACKUP_DIR", str(exc)) from exc
+
+    record_audit(
+        db,
+        entity_type="backup_config",
+        entity_id=BACKUP_SYSTEM_ENTITY_ID,
+        action="UPDATE_BACKUP_CONFIG",
+        field_name="target_dir",
+        old_value={
+            "target_dir": previous["target_dir"],
+            "retention_days": previous["retention_days"],
+        },
+        new_value={
+            "target_dir": updated["target_dir"],
+            "retention_days": updated["retention_days"],
+        },
+        user_id=auth.user.id,
+        device_id=auth.device.id,
+        operation_id=None,
+        sync_result="DIRECT",
+    )
+    db.commit()
+    history = list_backup_history(Path(updated["target_dir"]))
+    return {
+        "config": updated,
+        "history": history,
+    }
+
+
+@api_router.post("/backups/run")
+def backup_run_now_endpoint(
+    auth: AuthContext = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    settings = get_settings()
+    if not settings.backup_encryption_key or settings.backup_encryption_key.startswith("CHANGE_ME"):
+        raise ApiError(
+            400,
+            "BACKUP_KEY_MISSING",
+            "BACKUP_ENCRYPTION_KEY no está configurada en el servidor (.env). Configúrala antes de ejecutar respaldos.",
+        )
+
+    config = load_effective_backup_config(settings)
+    target_dir = Path(config["target_dir"])
+    retention_days = int(config["retention_days"])
+
+    try:
+        db_res = create_database_backup(
+            database_url=settings.database_url,
+            target_dir=target_dir,
+            encryption_key_b64=settings.backup_encryption_key,
+            retention_days=retention_days,
+            alert_webhook_url=settings.backup_alert_webhook_url,
+        )
+        photos_res = create_independent_photos_backup(
+            db=db,
+            photo_storage=get_photo_storage(),
+            target_dir=target_dir,
+            encryption_key_b64=settings.backup_encryption_key,
+            retention_days=retention_days,
+            alert_webhook_url=settings.backup_alert_webhook_url,
+        )
+    except Exception as exc:
+        raise ApiError(500, "BACKUP_EXECUTION_FAILED", f"Error al generar respaldo: {exc}") from exc
+
+    record_audit(
+        db,
+        entity_type="backup_execution",
+        entity_id=BACKUP_SYSTEM_ENTITY_ID,
+        action="RUN_BACKUP",
+        field_name="backup_files",
+        old_value=None,
+        new_value={
+            "target_dir": str(target_dir),
+            "db_file": db_res["encrypted_filename"],
+            "photos_file": photos_res["encrypted_filename"],
+            "photo_records": photos_res["photo_records"],
+        },
+        user_id=auth.user.id,
+        device_id=auth.device.id,
+        operation_id=None,
+        sync_result="DIRECT",
+    )
+    db.commit()
+
+    refreshed_config = load_effective_backup_config(settings)
+    history = list_backup_history(target_dir)
+    return {
+        "database": db_res,
+        "photos": photos_res,
+        "config": refreshed_config,
+        "history": history,
+    }
+
+
+@api_router.post("/backups/verify-latest")
+def backup_verify_latest_endpoint(
+    auth: AuthContext = Depends(require_roles("ADMIN")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    settings = get_settings()
+    if not settings.backup_encryption_key or settings.backup_encryption_key.startswith("CHANGE_ME"):
+        raise ApiError(
+            400,
+            "BACKUP_KEY_MISSING",
+            "BACKUP_ENCRYPTION_KEY no está configurada en el servidor (.env).",
+        )
+
+    config = load_effective_backup_config(settings)
+    target_dir = Path(config["target_dir"])
+    if config["database_dialect"] == "postgresql":
+        raise ApiError(
+            400,
+            "POSTGRES_RESTORE_REQUIRES_CLI",
+            "En modo PostgreSQL, ejecuta la prueba de restauración sobre una base temporal dedicada con infrastructure/backups/run_verify_restore.py para no afectar producción.",
+        )
+
+    try:
+        verification = verify_latest_backup_set(
+            target_dir=target_dir,
+            encryption_key_b64=settings.backup_encryption_key,
+        )
+    except ValueError as exc:
+        raise ApiError(400, "NO_BACKUPS_TO_VERIFY", str(exc)) from exc
+    except Exception as exc:
+        raise ApiError(500, "BACKUP_VERIFY_FAILED", f"Falló la verificación de restauración: {exc}") from exc
+
+    record_audit(
+        db,
+        entity_type="backup_verification",
+        entity_id=BACKUP_SYSTEM_ENTITY_ID,
+        action="VERIFY_BACKUP_RESTORE",
+        field_name="restore_result",
+        old_value=None,
+        new_value={
+            "verified": verification["verified"],
+            "restored_items_count": verification["restored_items_count"],
+            "restored_photos_count": verification["restored_photos_count"],
+            "verified_photo_hashes": verification["verified_photo_hashes"],
+        },
+        user_id=auth.user.id,
+        device_id=auth.device.id,
+        operation_id=None,
+        sync_result="DIRECT",
+    )
+    db.commit()
+
+    return {
+        "verification": verification,
+        "history": list_backup_history(target_dir),
+    }

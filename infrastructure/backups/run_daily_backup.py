@@ -8,7 +8,11 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parents[2] / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.backups.backup_manager import create_database_backup, create_independent_photos_backup  # noqa: E402
+from app.backups.backup_manager import (  # noqa: E402
+    create_database_backup,
+    create_independent_photos_backup,
+    load_effective_backup_config,
+)
 from app.core.config import get_settings  # noqa: E402
 from app.core.database import SessionLocal  # noqa: E402
 from app.storage.photo_storage import get_photo_storage  # noqa: E402
@@ -16,13 +20,15 @@ from app.storage.photo_storage import get_photo_storage  # noqa: E402
 
 def main() -> int:
     settings = get_settings()
-    target_dir = Path(settings.backup_local_target_dir).resolve()
+    effective = load_effective_backup_config(settings)
+    target_dir = Path(effective["target_dir"]).resolve()
+    retention_days = int(effective["retention_days"])
 
     db_res = create_database_backup(
         database_url=settings.database_url,
         target_dir=target_dir,
         encryption_key_b64=settings.backup_encryption_key,
-        retention_days=settings.backup_retention_days,
+        retention_days=retention_days,
         alert_webhook_url=settings.backup_alert_webhook_url,
     )
 
@@ -32,7 +38,7 @@ def main() -> int:
             photo_storage=get_photo_storage(),
             target_dir=target_dir,
             encryption_key_b64=settings.backup_encryption_key,
-            retention_days=settings.backup_retention_days,
+            retention_days=retention_days,
             alert_webhook_url=settings.backup_alert_webhook_url,
         )
 

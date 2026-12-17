@@ -6,6 +6,7 @@ import {
   FileBarChart2,
   FileSpreadsheet,
   Gem,
+  HardDrive,
   LayoutDashboard,
   Menu,
   Package,
@@ -40,6 +41,7 @@ const NAV_ITEMS: NavEntry[] = [
   { to: '/informes', label: 'Informes', shortLabel: 'Informes', icon: FileBarChart2, exact: false, group: 'gestion', roles: ['ADMIN', 'EMPLOYEE', 'READ_ONLY'] },
   { to: '/importar', label: 'Importación', shortLabel: 'Importar', icon: FileSpreadsheet, exact: false, group: 'gestion', roles: ['ADMIN'] },
   { to: '/usuarios', label: 'Usuarios', shortLabel: 'Usuarios', icon: Users, exact: false, group: 'gestion', roles: ['ADMIN'] },
+  { to: '/respaldos', label: 'Respaldos', shortLabel: 'Respaldos', icon: HardDrive, exact: false, group: 'sistema', roles: ['ADMIN'] },
   { to: '/sincronizacion', label: 'Sincronización', shortLabel: 'Sync', icon: Database, exact: false, group: 'sistema', roles: ['ADMIN', 'EMPLOYEE', 'READ_ONLY'] },
 ];
 
@@ -54,6 +56,7 @@ function resolveSectionTitle(pathname: string): { title: string; eyebrow: string
   if (pathname.startsWith('/informes')) return { title: 'Informes Operativos', eyebrow: 'Consolidado' };
   if (pathname.startsWith('/importar')) return { title: 'Importación Masiva', eyebrow: 'Excel y CSV' };
   if (pathname.startsWith('/usuarios')) return { title: 'Usuarios y Auditoría', eyebrow: 'Gobernanza' };
+  if (pathname.startsWith('/respaldos')) return { title: 'Respaldos y Recuperación', eyebrow: 'Protección de Datos' };
   if (pathname.startsWith('/sincronizacion')) return { title: 'Sincronización y Dispositivos', eyebrow: 'Estado Offline' };
   return { title: 'Joyería Central', eyebrow: 'Inventario' };
 }
