@@ -452,6 +452,14 @@ export async function getJewelryItemDetail(
   return { item, materials, stones, photos, audit: audit.reverse() };
 }
 
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .trim();
+}
+
 /**
  * High-performance indexed search over IndexedDB designed for <= 300ms on 3,000+ records.
  * Avoids N+1 queries by loading related material/stone/photo metadata in single batch scans.
@@ -461,7 +469,8 @@ export async function searchInventory(
   database: JewelryDatabase = db,
 ): Promise<{ items: JewelryItemSummary[]; elapsedMs: number }> {
   const start = performance.now();
-  const query = filters.search ? normalizeCode(filters.search) : '';
+  const normalizedQuery = filters.search ? normalizeSearchText(filters.search) : '';
+  const queryTokens = normalizedQuery ? normalizedQuery.split(/\s+/).filter(Boolean) : [];
 
   let items: JewelryItem[];
 
@@ -474,25 +483,24 @@ export async function searchInventory(
     items = await database.jewelry_items.where('status').equals(filters.status).toArray();
   } else if (filters.categoryId) {
     items = await database.jewelry_items.where('category_id').equals(filters.categoryId).toArray();
-  } else if (query && !filters.materialId && !filters.purityId && !filters.finishId) {
-    // Fast prefix search first; fallback to substring if no prefix match or short search
-    const allItems = await database.jewelry_items.toArray();
-    items = allItems.filter(
-      (i) =>
-        i.code_normalized.includes(query) ||
-        (i.observations !== null && i.observations.toUpperCase().includes(query)),
-    );
   } else {
     items = await database.jewelry_items.toArray();
   }
 
-  // Apply item-level filters in memory (very fast on <= 10k objects)
-  if (query && (filters.status || filters.categoryId || filters.materialId || filters.purityId || filters.finishId)) {
-    items = items.filter(
-      (i) =>
-        i.code_normalized.includes(query) ||
-        (i.observations !== null && i.observations.toUpperCase().includes(query)),
-    );
+  // Apply multi-token text search across code, category name, and observations
+  if (queryTokens.length > 0) {
+    const categories = await database.categories.toArray();
+    const categoryNameById = new Map<string, string>();
+    for (const c of categories) {
+      categoryNameById.set(c.id, normalizeSearchText(c.name));
+    }
+
+    items = items.filter((i) => {
+      const catText = categoryNameById.get(i.category_id) ?? '';
+      const obsText = i.observations ? normalizeSearchText(i.observations) : '';
+      const haystack = `${i.code_normalized} ${catText} ${obsText}`;
+      return queryTokens.every((token) => haystack.includes(token));
+    });
   }
   if (filters.syncStatus) {
     items = items.filter((i) => i.sync_status === filters.syncStatus);

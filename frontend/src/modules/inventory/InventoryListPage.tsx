@@ -171,6 +171,14 @@ export function InventoryListPage() {
   const hasActiveFilters = Boolean(
     search || categoryId || materialId || purityId || finishId || status || syncStatus || minWeight || maxWeight,
   );
+  const advancedFilterCount = [
+    materialId,
+    purityId,
+    finishId,
+    syncStatus,
+    minWeight,
+    maxWeight,
+  ].filter(Boolean).length;
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -228,27 +236,48 @@ export function InventoryListPage() {
             ))}
           </div>
 
-          {/* Search & Actions */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 lg:max-w-xl justify-end">
-            <div className="relative flex-1 min-w-[200px]">
+          {/* Search, Always-Visible Category Filter & Actions */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 lg:max-w-2xl justify-end">
+            <div className="relative flex-1 min-w-[190px]">
               <Search className="h-3.5 w-3.5 text-[#8C8981] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar por código u observaciones..."
+                placeholder="Buscar por código, categoría u observaciones..."
                 className="jc-input !pl-9 !py-2 !text-xs"
               />
             </div>
 
+            <select
+              aria-label="Filtrar por categoría"
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className={`jc-input !py-2 !text-xs w-full sm:w-48 shrink-0 ${
+                categoryId ? '!border-[#B49A62] !bg-[#FBF7EE] font-medium' : ''
+              }`}
+            >
+              <option value="">Categoría: Todas</option>
+              {catalogs.categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+
             <Button
               type="button"
-              variant={showFilters ? 'gold' : 'secondary'}
+              variant={showFilters || advancedFilterCount > 0 ? 'gold' : 'secondary'}
               size="sm"
               onClick={() => setShowFilters((v) => !v)}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
               <span>Filtros</span>
+              {advancedFilterCount > 0 && (
+                <span className="ml-0.5 rounded-full bg-[#252522] px-1.5 py-0.2 text-[10px] font-semibold text-white tabular-nums">
+                  {advancedFilterCount}
+                </span>
+              )}
             </Button>
 
             {/* Desktop Column Selector */}
@@ -299,20 +328,6 @@ export function InventoryListPage() {
         {/* Expandable Advanced Filters */}
         {showFilters && (
           <div className="animate-jc-in pt-3.5 border-t border-[#EFECE4] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <select
-              aria-label="Filtrar por categoría"
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className="jc-input !py-2 !text-xs"
-            >
-              <option value="">Categoría: Todas</option>
-              {catalogs.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-
             <select
               aria-label="Filtrar por material"
               value={materialId}
