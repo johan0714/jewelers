@@ -215,11 +215,11 @@ export function InventoryListPage() {
   return (
     <div className="space-y-5 animate-jc-in">
       {/* Control Toolbar Surface */}
-      <Surface className="p-4 space-y-3.5">
-        {/* Top Row: Quick Status Tabs + Search + Tools */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <Surface className="p-4 space-y-3">
+        {/* Row 1: Quick Status Tabs + Tools */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Status Pill Bar */}
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5 min-w-0">
             {STATUS_TABS.map((t) => (
               <button
                 key={t.label}
@@ -236,35 +236,8 @@ export function InventoryListPage() {
             ))}
           </div>
 
-          {/* Search, Always-Visible Category Filter & Actions */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 lg:max-w-2xl justify-end">
-            <div className="relative flex-1 min-w-[190px]">
-              <Search className="h-3.5 w-3.5 text-[#8C8981] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar por código, categoría u observaciones..."
-                className="jc-input !pl-9 !py-2 !text-xs"
-              />
-            </div>
-
-            <select
-              aria-label="Filtrar por categoría"
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className={`jc-input !py-2 !text-xs w-full sm:w-48 shrink-0 ${
-                categoryId ? '!border-[#B49A62] !bg-[#FBF7EE] font-medium' : ''
-              }`}
-            >
-              <option value="">Categoría: Todas</option>
-              {catalogs.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-
+          {/* Filter & Column Tools */}
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               variant={showFilters || advancedFilterCount > 0 ? 'gold' : 'secondary'}
@@ -274,7 +247,7 @@ export function InventoryListPage() {
               <SlidersHorizontal className="h-3.5 w-3.5" />
               <span>Filtros</span>
               {advancedFilterCount > 0 && (
-                <span className="ml-0.5 rounded-full bg-[#252522] px-1.5 py-0.2 text-[10px] font-semibold text-white tabular-nums">
+                <span className="ml-0.5 rounded-full bg-[#252522] px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums leading-none">
                   {advancedFilterCount}
                 </span>
               )}
@@ -322,6 +295,38 @@ export function InventoryListPage() {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+
+        {/* Row 2: Search Input + Always-Visible Category Quick Selector */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="relative flex-1 min-w-0">
+            <Search className="h-3.5 w-3.5 text-[#8C8981] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por código, categoría u observaciones..."
+              className="jc-input pl-9 py-2 text-xs"
+            />
+          </div>
+
+          <div className="w-full sm:w-64 shrink-0">
+            <select
+              aria-label="Filtrar por categoría"
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className={`jc-input py-2 text-xs ${
+                categoryId ? 'border-[#B49A62] bg-[#FBF7EE] font-medium' : ''
+              }`}
+            >
+              <option value="">Categoría: Todas</option>
+              {catalogs.categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

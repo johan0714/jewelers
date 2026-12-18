@@ -67,29 +67,31 @@
   font-variant-numeric: tabular-nums;
 }
 
-.jc-surface {
-  background-color: var(--color-warm-white);
-  border: 1px solid var(--color-hairline);
-  box-shadow: var(--shadow-surface);
-}
+@layer components {
+  .jc-surface {
+    background-color: var(--color-warm-white);
+    border: 1px solid var(--color-hairline);
+    box-shadow: var(--shadow-surface);
+  }
 
-.jc-input {
-  width: 100%;
-  background-color: #FFFFFF;
-  border: 1px solid #DCD6C9;
-  border-radius: 0.5rem;
-  padding: 0.575rem 0.8rem;
-  font-size: 0.875rem;
-  color: #252522;
-  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
-}
+  .jc-input {
+    width: 100%;
+    background-color: #FFFFFF;
+    border: 1px solid #DCD6C9;
+    border-radius: 0.5rem;
+    padding: 0.575rem 0.8rem;
+    font-size: 0.875rem;
+    color: #252522;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
 
-.jc-input::placeholder {
-  color: #A5A197;
-}
+  .jc-input::placeholder {
+    color: #A5A197;
+  }
 
-.jc-input:hover:not(:disabled) {
-  border-color: #C7BFA9;
+  .jc-input:hover:not(:disabled) {
+    border-color: #C7BFA9;
+  }
 }
 
 @keyframes jc-fade-in {
